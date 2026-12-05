@@ -2,6 +2,15 @@
     --font-heading: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --font-body: 'Plus Jakarta Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     --bs-body-font-family: var(--font-body);
+
+    /* One type scale for every page */
+    --fs-display: clamp(2.6rem, 1.6rem + 4vw, 5.5rem);   /* page titles */
+    --fs-h2: clamp(1.6rem, 1.1rem + 2vw, 2.8rem);        /* section titles, big names, stats, years */
+    --fs-h3: clamp(1.2rem, 1rem + 0.9vw, 1.75rem);       /* item / card / box titles */
+    --fs-lede: clamp(1.1rem, 1rem + 0.5vw, 1.35rem);     /* intro sentence */
+    --fs-body: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);  /* paragraphs, lists */
+    --fs-small: 0.875rem;                                /* pills, secondary text */
+    --fs-label: 0.8rem;                                  /* eyebrows, uppercase buttons */
 }
 
 /* ==========================================================================
@@ -405,11 +414,12 @@ nav.nav-scrolled::before {
 }
 
 .btm-content h3 {
-    font-size: clamp(1.4rem, 2.5vw, 2.5rem);
+    font-size: var(--fs-h2);
     color: #eaeaed;
     font-weight: 700;
     margin: 0;
-    line-height: 1.25;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
 }
 
 .rght-btn {
@@ -428,8 +438,7 @@ nav.nav-scrolled::before {
 
     .btm-content h3 {
         width: 100%;
-        font-size: clamp(1.2rem, 4vw, 1.6rem);
-    }
+            }
 
     .rght-btn {
         width: 100%;
@@ -552,13 +561,14 @@ nav.nav-scrolled::before {
 }
 
 .section-title {
-    font-size: clamp(2rem, 5vw, 3.2rem);
+    font-size: var(--fs-display);
     font-weight: 800;
-    color: #00c8ff;
+    color: #ffffff;
     text-transform: uppercase;
-    letter-spacing: -0.5px;
+    letter-spacing: -0.02em;
     margin-bottom: clamp(16px, 3vh, 32px);
     text-align: center;
+    line-height: 0.95;
 }
 
 .section-subtitle {
@@ -624,22 +634,24 @@ nav.nav-scrolled::before {
 
 .card-title {
     color: #00c8ff;
-    font-size: clamp(1.15rem, 2.5vw, 1.45rem);
-    font-weight: 700;
+    font-size: var(--fs-h3);
+    font-weight: 600;
     margin-bottom: 10px;
+    line-height: 1.15;
+    letter-spacing: -0.01em;
 }
 
 .card-subtitle {
     color: #ffffff;
-    font-size: clamp(1rem, 2vw, 1.15rem) !important;
+    font-size: var(--fs-body) !important;
     margin-bottom: 12px !important;
     font-weight: 600;
 }
 
 .card-text {
-    font-size: clamp(0.9rem, 1.5vw, 0.98rem);
+    font-size: var(--fs-body);
     color: rgba(255, 255, 255, 0.85);
-    line-height: 1.6;
+    line-height: 1.65;
 }
 
 /* ==========================================================================
@@ -675,7 +687,7 @@ nav.nav-scrolled::before {
 
 .ab-eyebrow {
     margin: 0;
-    font-size: 0.8rem;
+    font-size: var(--fs-label);
     font-weight: 700;
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -685,7 +697,7 @@ nav.nav-scrolled::before {
 .ab-title,
 .ac-title {
     margin: 0;
-    font-size: clamp(2.6rem, 1.6rem + 4vw, 6rem);
+    font-size: var(--fs-display);
     font-weight: 800;
     line-height: 0.95;
     letter-spacing: -0.02em;
@@ -696,13 +708,13 @@ nav.nav-scrolled::before {
 .ab-intro-text p:not(.ab-eyebrow) {
     max-width: 62ch;
     margin: 0;
-    font-size: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);
-    line-height: 1.7;
+    font-size: var(--fs-body);
+    line-height: 1.65;
     color: rgba(234, 234, 237, 0.75);
 }
 
 .ab-intro-text .ab-lede {
-    font-size: clamp(1.1rem, 1rem + 0.5vw, 1.35rem);
+    font-size: var(--fs-lede);
     line-height: 1.5;
     font-weight: 500;
     color: #ffffff;
@@ -738,7 +750,7 @@ nav.nav-scrolled::before {
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     border: 1px solid rgba(255, 255, 255, 0.25);
-    font-size: 0.8rem;
+    font-size: var(--fs-label);
     font-weight: 600;
     color: #ffffff;
 }
@@ -766,15 +778,15 @@ nav.nav-scrolled::before {
 }
 
 .ab-stat-value {
-    font-size: clamp(1.8rem, 1.2rem + 2.2vw, 3.4rem);
+    font-size: var(--fs-h2);
     font-weight: 700;
-    line-height: 1;
+    line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--accent);
 }
 
 .ab-stat-label {
-    font-size: clamp(0.85rem, 0.8rem + 0.2vw, 0.98rem);
+    font-size: var(--fs-small);
     line-height: 1.4;
     color: rgba(234, 234, 237, 0.7);
 }
@@ -787,11 +799,12 @@ nav.nav-scrolled::before {
 .ab-section-title {
     margin: 0;
     padding: clamp(28px, 4vw, 48px) clamp(20px, 4vw, 64px) clamp(20px, 3vw, 32px);
-    font-size: clamp(1.6rem, 1.1rem + 2vw, 2.8rem);
+    font-size: var(--fs-h2);
     font-weight: 700;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     color: #ffffff;
     border-bottom: 1px solid var(--line);
+    line-height: 1.05;
 }
 
 .ab-dept-grid {
@@ -822,11 +835,13 @@ nav.nav-scrolled::before {
     padding: 0 16px;
     border: 1.5px solid rgba(234, 234, 237, 0.7);
     border-radius: 10px;
-    font-size: 0.9rem;
+    font-size: var(--fs-small);
     font-weight: 600;
     line-height: 1.1;
     color: #eaeaed;
     transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 .ab-dept-list {
@@ -842,13 +857,13 @@ nav.nav-scrolled::before {
     gap: 8px;
     padding: 14px 0;
     border-top: 1px solid rgba(255, 255, 255, 0.1);
-    font-size: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);
-    line-height: 1.55;
+    font-size: var(--fs-body);
+    line-height: 1.65;
     color: rgba(234, 234, 237, 0.88);
 }
 
 .ab-num {
-    font-size: 0.8rem;
+    font-size: var(--fs-label);
     font-weight: 700;
     line-height: 1.9;
     color: rgba(0, 200, 255, 0.75);
@@ -956,10 +971,12 @@ nav.nav-scrolled::before {
     border-radius: 999px;
     background: transparent;
     color: #eaeaed;
-    font-size: 0.9rem;
+    font-size: var(--fs-small);
     font-weight: 600;
     cursor: pointer;
     transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 .ac-filter:hover {
@@ -1001,9 +1018,9 @@ nav.nav-scrolled::before {
     top: 88px;
     margin: 0;
     padding: clamp(20px, 2.5vw, 32px) clamp(20px, 4vw, 64px);
-    font-size: clamp(1.8rem, 1.2rem + 2.2vw, 3.4rem);
+    font-size: var(--fs-h2);
     font-weight: 700;
-    line-height: 1;
+    line-height: 1.05;
     letter-spacing: -0.02em;
     color: var(--accent);
     white-space: nowrap;
@@ -1031,17 +1048,18 @@ nav.nav-scrolled::before {
 
 .ac-item-title {
     margin: 0 0 8px;
-    font-size: clamp(1.25rem, 1rem + 1vw, 1.9rem);
+    font-size: var(--fs-h3);
     font-weight: 600;
     line-height: 1.15;
     color: #ffffff;
     transition: color 0.25s ease;
+    letter-spacing: -0.01em;
 }
 
 .ac-item-main p {
     max-width: 68ch;
     margin: 0;
-    font-size: clamp(0.93rem, 0.9rem + 0.15vw, 1.02rem);
+    font-size: var(--fs-body);
     line-height: 1.65;
     color: rgba(234, 234, 237, 0.75);
 }
@@ -1056,7 +1074,7 @@ nav.nav-scrolled::before {
 
 .ac-pill {
     border-radius: 999px;
-    font-size: 0.85rem;
+    font-size: var(--fs-small);
     padding: 8px 16px;
 }
 
@@ -1083,9 +1101,9 @@ nav.nav-scrolled::before {
     background: rgba(0, 200, 255, 0.08);
     color: var(--accent);
     font-family: inherit;
-    font-size: 0.8rem;
+    font-size: var(--fs-label);
     font-weight: 700;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
     text-transform: uppercase;
     text-decoration: none;
     white-space: nowrap;
@@ -1381,11 +1399,13 @@ nav.nav-scrolled::before {
     border: 1.5px solid rgba(234, 234, 237, 0.75);
     border-radius: 10px;
     color: #eaeaed;
-    font-size: clamp(0.85rem, 0.8rem + 0.2vw, 1rem);
-    font-weight: 500;
+    font-size: var(--fs-small);
+    font-weight: 600;
     line-height: 1;
     white-space: nowrap;
     transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
+    letter-spacing: 0;
+    text-transform: none;
 }
 
 .tm-pill--round {
@@ -1395,10 +1415,10 @@ nav.nav-scrolled::before {
 .tm-name {
     grid-column: 3;
     margin: 0;
-    font-size: clamp(1.6rem, 1rem + 2.4vw, 3.25rem);
-    font-weight: 500;
+    font-size: var(--fs-h2);
+    font-weight: 600;
     line-height: 1.05;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     color: #ffffff;
     transition: color 0.25s ease, transform 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -1490,7 +1510,7 @@ nav.nav-scrolled::before {
         grid-column: 2;
         grid-row: 1;
         align-self: end;
-        font-size: clamp(1.35rem, 1rem + 2vw, 2rem);
+        font-size: var(--fs-h3);
     }
 
     .tm-tags {
@@ -1503,7 +1523,7 @@ nav.nav-scrolled::before {
     .tm-pill {
         min-height: 30px;
         padding: 0 12px;
-        font-size: 0.8rem;
+        font-size: var(--fs-label);
         border-width: 1px;
     }
 
@@ -1714,7 +1734,7 @@ nav.nav-scrolled::before {
 
 .sp-title {
     margin: 0;
-    font-size: clamp(2.2rem, 1.4rem + 3.2vw, 4.8rem);
+    font-size: var(--fs-display);
     font-weight: 800;
     line-height: 0.95;
     letter-spacing: -0.02em;
@@ -1731,8 +1751,8 @@ nav.nav-scrolled::before {
 .sp-header-side p {
     max-width: 30ch;
     margin: 0;
-    font-size: clamp(0.95rem, 0.9rem + 0.25vw, 1.08rem);
-    line-height: 1.55;
+    font-size: var(--fs-body);
+    line-height: 1.65;
     color: rgba(234, 234, 237, 0.72);
 }
 
@@ -1796,10 +1816,10 @@ nav.nav-scrolled::before {
     padding: 0 14px;
     border: 1.5px solid rgba(234, 234, 237, 0.6);
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: var(--fs-small);
     font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+    letter-spacing: 0;
+    text-transform: none;
     line-height: 1;
     white-space: nowrap;
     transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
@@ -1831,7 +1851,7 @@ nav.nav-scrolled::before {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 0.85rem;
+    font-size: var(--fs-small);
     font-weight: 500;
     color: rgba(234, 234, 237, 0.6);
     transition: color 0.25s ease;
@@ -1934,9 +1954,9 @@ nav.nav-scrolled::before {
     }
 
     .sp-pill {
-        min-height: 24px;
+        min-height: 26px;
         padding: 0 10px;
-        font-size: 0.66rem;
+        font-size: var(--fs-label);
     }
 
     .sp-logo {
@@ -1949,7 +1969,7 @@ nav.nav-scrolled::before {
     }
 
     .sp-site {
-        font-size: 0.75rem;
+        font-size: var(--fs-label);
         overflow-wrap: anywhere;
     }
 }
@@ -1995,9 +2015,9 @@ nav.nav-scrolled::before {
 
 .contact-eyebrow {
     font-family: var(--font-heading);
-    font-size: 0.8rem;
+    font-size: var(--fs-label);
     font-weight: 700;
-    letter-spacing: 0.18em;
+    letter-spacing: 0.16em;
     text-transform: uppercase;
     color: #00c8ff;
     margin: 0;
@@ -2005,20 +2025,22 @@ nav.nav-scrolled::before {
 
 .big-drop-text {
     font-family: var(--font-heading);
-    font-size: clamp(2.6rem, 2rem + 4.5vw, 7rem);
+    font-size: var(--fs-display);
     line-height: 0.95;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.02em;
     color: #fff;
     text-transform: uppercase;
     margin: 0;
+    font-weight: 800;
 }
 
 .contact-lede {
     max-width: 34ch;
-    font-size: clamp(0.98rem, 0.9rem + 0.3vw, 1.12rem);
-    line-height: 1.65;
-    color: rgba(234, 234, 237, 0.8);
+    font-size: var(--fs-lede);
+    line-height: 1.5;
+    color: #ffffff;
     margin: 0;
+    font-weight: 500;
 }
 
 .contact-cta {
@@ -2074,25 +2096,25 @@ nav.nav-scrolled::before {
 }
 
 .info-box h2 {
-    font-family: var(--font-heading);
-    font-size: clamp(1.35rem, 1rem + 1.2vw, 2rem);
-    line-height: 1.1;
+    font-size: var(--fs-h3);
+    line-height: 1.15;
     color: #fff;
-    text-transform: uppercase;
     margin: 0 0 4px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
 }
 
 .info-box p,
 .info-box address {
-    font-size: clamp(0.95rem, 0.9rem + 0.2vw, 1.05rem);
+    font-size: var(--fs-body);
     font-style: normal;
-    line-height: 1.6;
+    line-height: 1.65;
     color: #eaeaed;
     margin: 0;
 }
 
 .info-box .info-note {
-    font-size: 0.9rem;
+    font-size: var(--fs-small);
     color: rgba(234, 234, 237, 0.6);
 }
 
@@ -2114,7 +2136,7 @@ nav.nav-scrolled::before {
     background-color: rgba(0, 200, 255, 0.08);
     color: #00c8ff;
     font-family: var(--font-heading);
-    font-size: 0.8rem;
+    font-size: var(--fs-label);
     font-weight: 700;
     line-height: 1;
     letter-spacing: 0.08em;
@@ -2151,7 +2173,7 @@ nav.nav-scrolled::before {
 .contact-email {
     color: #00c8ff;
     font-weight: 600;
-    font-size: clamp(1rem, 0.92rem + 0.35vw, 1.15rem);
+    font-size: var(--fs-body);
     text-decoration: none;
     overflow-wrap: anywhere;
     background-image: linear-gradient(currentColor, currentColor);
@@ -2180,7 +2202,7 @@ nav.nav-scrolled::before {
     align-items: center;
     gap: 10px;
     min-height: 40px;
-    font-size: 1.05rem;
+    font-size: var(--fs-body);
     font-weight: 500;
     color: #eaeaed;
     text-decoration: none;
