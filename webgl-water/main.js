@@ -368,10 +368,11 @@ loadFile('shaders/utils.glsl').then((utils) => {
   const requested = (urlParams.get('model') || 'nebula').toLowerCase();
   const MODELS = {
     nebula: { file: 'models/nebula.glb', name: 'AUV Nebula' },
-    moses: { file: 'models/moses.glb', name: 'AUV Moses', flipX: true },
+    moses: { file: 'models/moses.glb', name: 'AUV Moses', flipX: true, sway: true },   // has lateral thrusters
     marco: { file: 'models/marco.glb', name: 'AUV Marco' },
   };
   const MODEL = MODELS[requested] || MODELS.nebula;
+  document.body.dataset.sway = MODEL.sway ? 'yes' : 'no';
   document.title = MODEL.name + ' · Outside view · AUV IIITDM';
   const badge = document.getElementById('modelBadge');
   if (badge) badge.textContent = MODEL.name;
@@ -563,7 +564,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
       if (_want.length() > MAX_SPEED * 1.6) _want.setLength(MAX_SPEED * 1.6);
       _want.y = 0;
     } else {
-      _want.set(0, 0, 0).addScaledVector(_fwd, inp.f * MAX_SPEED).addScaledVector(_right, inp.r * MAX_SPEED * 0.75);
+      _want.set(0, 0, 0).addScaledVector(_fwd, inp.f * MAX_SPEED).addScaledVector(_right, (MODEL.sway ? inp.r : 0) * MAX_SPEED * 0.75);
       _want.y = inp.u * MAX_VERT;
     }
     // thrusters spin up, water drag slows it down

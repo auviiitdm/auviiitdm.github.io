@@ -70,12 +70,13 @@ const SKY_COLOR = new THREE.Color(0.55, 0.78, 1.0);
 
 // Optimised models (Blender: planar dissolve + area-weighted decimation, Draco)
 const MODELS = {
-  moses: { file: 'models/moses.glb', name: 'AUV Moses', flipX: true },
+  moses: { file: 'models/moses.glb', name: 'AUV Moses', flipX: true, sway: true },   // has lateral thrusters
   nebula: { file: 'models/nebula.glb', name: 'AUV Nebula' },
   marco: { file: 'models/marco.glb', name: 'AUV Marco' },
 };
 const modelKey = (new URLSearchParams(location.search).get('model') || 'nebula').toLowerCase();
 const MODEL = MODELS[modelKey] || MODELS.nebula;
+document.body.dataset.sway = MODEL.sway ? 'yes' : 'no';
 
 // -----------------------------------------------------------------------------
 // Loading overlay
@@ -598,6 +599,8 @@ function stepVehicle(dt, t, cmd) {
     f = clamp1(-_v2.z * 0.6); r = clamp1(_v2.x * 0.6); u = clamp1(_v2.y * 0.9);
     yaw = clamp1(-wrapPi(vehicle.holdHeading - heading) * 1.6 + vehicle.ang.y * 0.8);
   }
+  // only vehicles with lateral thrusters can sway; the others just drift and drag to a stop
+  if (!MODEL.sway) r = 0;
 
   // ESCs and propellers take ~0.15 s to spin up
   const a = 1 - Math.exp(-dt / 0.15);
