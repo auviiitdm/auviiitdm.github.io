@@ -65,16 +65,7 @@ document.addEventListener("DOMContentLoaded", () => {
       });
     });
 
-    // Button Hover Effects
-    const buttons = document.querySelectorAll(".btn-primary, .btn-animated");
-    buttons.forEach(btn => {
-      btn.addEventListener("mouseenter", () => {
-        gsap.to(btn, { scale: 1.04, duration: 0.25, ease: "power1.out" });
-      });
-      btn.addEventListener("mouseleave", () => {
-        gsap.to(btn, { scale: 1, duration: 0.25, ease: "power1.out" });
-      });
-    });
+    // Button hover is handled in CSS (a GSAP scale here fought the CSS transform and made buttons jitter)
   }
 });
 
@@ -93,6 +84,15 @@ if (document.querySelector("#section2-1") && typeof gsap !== "undefined") {
     .from("#section2-1 h1, #section2-1 p, #section2-1 img", { opacity: 0, y: -850 }, 'a')
     .to("#section2-1 h1, #section2-1 p, #section2-1 img", { opacity: 0, y: 850 });
 }
+
+// Solid nav background once the page is scrolled
+(function () {
+  const nav = document.querySelector("nav");
+  if (!nav) return;
+  const update = () => nav.classList.toggle("nav-scrolled", window.scrollY > 8);
+  update();
+  window.addEventListener("scroll", update, { passive: true });
+})();
 
 // Enhanced Mobile Navigation Drawer
 document.addEventListener("DOMContentLoaded", () => {
@@ -133,22 +133,6 @@ document.addEventListener("DOMContentLoaded", () => {
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && cntrNav.classList.contains("nav-active")) {
         closeMenu();
-      }
-    });
-  }
-
-  // Auto-inject thumbnails into team members on Team Hub
-  const teamMembers = document.querySelectorAll(".team-member");
-  if (teamMembers.length > 0) {
-    teamMembers.forEach(member => {
-      const imgPath = member.getAttribute("data-image");
-      if (imgPath && !member.querySelector(".team-member-thumb")) {
-        const thumb = document.createElement("img");
-        thumb.src = imgPath;
-        thumb.alt = member.querySelector(".member-name")?.textContent.trim() || "Member";
-        thumb.className = "team-member-thumb";
-        thumb.loading = "lazy";
-        member.insertBefore(thumb, member.firstChild);
       }
     });
   }
