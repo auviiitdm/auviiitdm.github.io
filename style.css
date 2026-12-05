@@ -188,7 +188,8 @@ nav.nav-scrolled::before {
     font-size: clamp(1.15rem, 2.5vw, 1.4rem);
     font-weight: 800;
     letter-spacing: -0.3px;
-    z-index: 1001;
+    position: relative;
+    z-index: 1100;
     white-space: nowrap;
 }
 
@@ -295,13 +296,14 @@ nav.nav-scrolled::before {
         backdrop-filter: blur(28px);
         -webkit-backdrop-filter: blur(28px);
         flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        gap: 1.5rem !important;
+        align-items: stretch;
+        justify-content: flex-start;
+        gap: 0 !important;
         transition: right 0.35s cubic-bezier(0.16, 1, 0.3, 1);
         z-index: 1050;
-        padding: 70px 24px 40px;
+        padding: 96px 20px max(32px, env(safe-area-inset-bottom));
         overflow-y: auto;
+        border-top: 0;
     }
 
     .cntr-nav.nav-active {
@@ -309,21 +311,47 @@ nav.nav-scrolled::before {
     }
 
     .cntr-nav a {
-        font-size: 1.35rem;
-        font-weight: 600;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 1.6rem;
+        font-weight: 700;
+        letter-spacing: -0.02em;
         color: #f0f4f8;
-        padding: 10px 24px;
+        padding: 16px 4px;
         width: 100%;
-        max-width: 300px;
-        text-align: center;
-        border-radius: 12px;
-        transition: background-color 0.2s, color 0.2s;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+        transition: color 0.2s;
+    }
+
+    .cntr-nav a:first-child {
+        border-top: 1px solid rgba(255, 255, 255, 0.15);
+    }
+
+    /* small arrow on the right, like the site's link pills */
+    .cntr-nav a::after {
+        content: '\2192';
+        position: static;
+        width: auto;
+        height: auto;
+        background: none;
+        transform: none;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: rgba(234, 234, 237, 0.45);
+        transition: color 0.2s;
     }
 
     .cntr-nav a:hover,
     .cntr-nav a.active {
-        background: rgba(0, 200, 255, 0.12);
+        background: none;
         color: #00c8ff !important;
+    }
+
+    .cntr-nav a:hover::after,
+    .cntr-nav a.active::after {
+        transform: none;
+        color: #00c8ff;
     }
 }
 
@@ -1637,8 +1665,62 @@ nav.nav-scrolled::before {
     }
 
     .vh-header {
-        padding-top: 24px;
-        padding-bottom: 20px;
+        padding-top: 20px;
+        padding-bottom: 16px;
+        gap: 14px;
+    }
+
+    .vh-heading {
+        font-size: clamp(2.2rem, 11vw, 3rem);
+    }
+
+    /* tabs: one compact scrolling row, edge fades out to show there is more */
+    .vh-header {
+        padding-right: 0;
+    }
+
+    .vh-tabs {
+        gap: 6px;
+        padding-right: 20px;
+        -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+        mask-image: linear-gradient(90deg, #000 calc(100% - 36px), transparent);
+    }
+
+    .vh-tab {
+        min-height: 36px;
+        padding: 0 14px;
+    }
+
+    /* no photo: skip the big empty 3D card, the button below opens 3D */
+    .vh-media:has(.vh-3d-card),
+    .vh-media:has(.vh-placeholder) {
+        display: none;
+    }
+
+    .vh-media {
+        padding: 0;
+        background: rgba(0, 0, 0, 0.25);
+    }
+
+    .vh-media > img {
+        max-height: 36vh;
+        max-height: 36dvh;
+    }
+
+    .vh-info {
+        padding-top: 20px;
+        padding-bottom: 24px;
+        gap: 10px;
+    }
+
+    .vh-panel {
+        align-content: start;
+    }
+
+    .vh-cta {
+        align-self: stretch;
+        width: 100%;
+        justify-content: center;
     }
 
     .vh-row {

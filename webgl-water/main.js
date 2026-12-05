@@ -35,9 +35,9 @@ const loadUI = (() => {
       if (total > 0) {
         const p = Math.min(100, loaded / total * 100);
         bar.style.width = p.toFixed(1) + '%';
-        text.textContent = 'Loading 3D model… ' + p.toFixed(0) + '% (' + mb(loaded) + ' / ' + mb(total) + ' MB)';
+        text.textContent = 'Loading 3D model · ' + mb(loaded) + ' of ' + mb(total) + ' MB';
       } else {
-        text.textContent = 'Loading 3D model… ' + mb(loaded) + ' MB';
+        text.textContent = 'Loading 3D model · ' + mb(loaded) + ' MB';
       }
     },
     done() { if (box) box.classList.add('is-done'); },
@@ -61,6 +61,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
   renderer.outputEncoding = THREE.sRGBEncoding;
 
   camera.position.set(1.45, 1.35, 1.95);
+  // tall (portrait) screens: step back so the whole pool fits across
+  if (width / height < 1) camera.position.multiplyScalar(Math.min(1.75, Math.pow(height / width, 0.7)));
   const controls = new THREE.OrbitControls(camera, canvas);
   controls.target.set(0, -0.25, 0);
   controls.enableDamping = true;

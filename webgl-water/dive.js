@@ -552,9 +552,9 @@ gltfLoader.load(MODEL.file, (gltf) => {
   modelBytes = { loaded: e.loaded, total: e.total || 0 };
   const mb = (b) => (b / 1048576).toFixed(1);
   if (e.total) {
-    ui.progress(e.loaded / e.total, `Loading ${MODEL.name}… ${Math.round(e.loaded / e.total * 100)}% (${mb(e.loaded)} / ${mb(e.total)} MB)`);
+    ui.progress(e.loaded / e.total, `Loading 3D model · ${mb(e.loaded)} of ${mb(e.total)} MB`);
   } else {
-    ui.progress(0.5, `Loading ${MODEL.name}… ${mb(e.loaded)} MB`);
+    ui.progress(0.5, `Loading 3D model · ${mb(e.loaded)} MB`);
   }
 }, (err) => {
   console.error(err);

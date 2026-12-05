@@ -6,7 +6,7 @@
     <title>AUV 3D Viewer</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
     <meta name="description" content="Dive into the pool and explore AUV IIITDM's underwater vehicles in 3D.">
-    <link rel="icon" type="image/png" href="../Assets/opt/misc/favicon-48.png">
+    <link rel="icon" type="image/png" href="../Assets/opt/misc/favicon-white-48.png">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -376,7 +376,7 @@
             }
         }
 
-        /* Loading overlay */
+        /* Loading overlay: same navy, glow, type and line style as the site */
         .loader {
             position: fixed;
             inset: 0;
@@ -385,9 +385,12 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            gap: 16px;
             padding: 24px;
-            background: radial-gradient(circle at 50% 40%, rgba(0, 200, 255, 0.18), transparent 60%), #052a44;
+            overflow: hidden;
+            background:
+                radial-gradient(circle at 50% 15%, rgba(0, 200, 255, 0.2) 0%, transparent 55%),
+                radial-gradient(circle at 85% 75%, rgba(0, 115, 230, 0.22) 0%, transparent 50%),
+                linear-gradient(180deg, #021437 0%, #022e7c 50%, #01122e 100%);
             text-align: center;
             transition: opacity 0.8s ease, visibility 0.8s ease;
         }
@@ -397,34 +400,120 @@
             visibility: hidden;
         }
 
+        .loader-inner {
+            position: relative;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: min(420px, 100%);
+        }
+
+        /* logo with a slow sonar ping */
+        .loader-mark {
+            position: relative;
+            display: grid;
+            place-items: center;
+            width: 96px;
+            height: 96px;
+            margin-bottom: 28px;
+        }
+
+        .loader-mark img {
+            width: 64px;
+            height: auto;
+            filter: drop-shadow(0 0 14px rgba(0, 200, 255, 0.55));
+            animation: loaderFloat 3.2s ease-in-out infinite;
+        }
+
+        .loader-mark::before,
+        .loader-mark::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            border: 1px solid rgba(0, 200, 255, 0.55);
+            border-radius: 50%;
+            animation: loaderPing 2.6s cubic-bezier(0.2, 0.6, 0.3, 1) infinite;
+        }
+
+        .loader-mark::after {
+            animation-delay: 1.3s;
+        }
+
+        .loader-eyebrow {
+            margin: 0 0 10px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            letter-spacing: 0.18em;
+            text-transform: uppercase;
+            color: var(--accent);
+        }
+
         .loader h2 {
-            margin: 0;
-            font-size: clamp(1.4rem, 1rem + 2vw, 2.2rem);
+            margin: 0 0 28px;
+            font-size: clamp(2rem, 1.2rem + 4vw, 3.2rem);
             font-weight: 800;
-            letter-spacing: -0.01em;
+            line-height: 0.95;
+            letter-spacing: -0.02em;
+            text-transform: uppercase;
+            color: #ffffff;
+        }
+
+        .loader-meter {
+            width: 100%;
+        }
+
+        .loader-meter-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 16px;
+            margin-bottom: 10px;
         }
 
         .loader p {
             margin: 0;
-            font-size: 0.9rem;
-            color: rgba(255, 255, 255, 0.75);
+            min-width: 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 0.85rem;
+            color: rgba(234, 234, 237, 0.65);
+        }
+
+        .loader-pct {
+            font-size: 0.85rem;
+            font-weight: 700;
+            color: #ffffff;
+            font-variant-numeric: tabular-nums;
         }
 
         .loader-track {
-            width: min(360px, 80vw);
-            height: 6px;
-            border-radius: 999px;
-            background: rgba(255, 255, 255, 0.12);
+            position: relative;
+            width: 100%;
+            height: 2px;
+            background: rgba(255, 255, 255, 0.15);
             overflow: hidden;
         }
 
         .loader-bar {
             width: 0;
             height: 100%;
-            border-radius: inherit;
             background: var(--accent);
-            box-shadow: 0 0 16px rgba(0, 200, 255, 0.8);
+            box-shadow: 0 0 12px rgba(0, 200, 255, 0.9);
             transition: width 0.3s ease;
+        }
+
+        /* a light sweep while the size is still unknown */
+        .loader-track::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: -30%;
+            width: 30%;
+            height: 100%;
+            background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.45), transparent);
+            animation: loaderSweep 1.6s ease-in-out infinite;
         }
 
         .loader.is-error .loader-bar {
@@ -432,8 +521,92 @@
             box-shadow: none;
         }
 
-        .loader .chip {
-            margin-top: 8px;
+        .loader-track.has-progress::after,
+        .loader.is-error .loader-track::after,
+        .loader.is-error .loader-mark::before,
+        .loader.is-error .loader-mark::after {
+            animation: none;
+            opacity: 0;
+        }
+
+        .loader.is-error p {
+            white-space: normal;
+            color: #ffb4b4;
+        }
+
+        .loader-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 40px;
+            margin-top: 32px;
+            padding: 0 18px;
+            border: 1.5px solid rgba(234, 234, 237, 0.6);
+            border-radius: 999px;
+            color: #eaeaed;
+            font-size: 0.85rem;
+            font-weight: 600;
+            text-decoration: none;
+            transition: border-color 0.25s ease, color 0.25s ease;
+        }
+
+        .loader-back:hover {
+            border-color: var(--accent);
+            color: var(--accent);
+        }
+
+        /* rising bubbles */
+        .loader-bubbles span {
+            position: absolute;
+            bottom: -20px;
+            border-radius: 50%;
+            border: 1px solid rgba(180, 235, 255, 0.45);
+            background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.35), transparent 60%);
+            animation: loaderRise linear infinite;
+        }
+
+        .loader-bubbles span:nth-child(1) { left: 12%; width: 8px; height: 8px; animation-duration: 9s; }
+        .loader-bubbles span:nth-child(2) { left: 24%; width: 5px; height: 5px; animation-duration: 7s; animation-delay: 2s; }
+        .loader-bubbles span:nth-child(3) { left: 38%; width: 11px; height: 11px; animation-duration: 11s; animation-delay: 4s; }
+        .loader-bubbles span:nth-child(4) { left: 61%; width: 6px; height: 6px; animation-duration: 8s; animation-delay: 1s; }
+        .loader-bubbles span:nth-child(5) { left: 74%; width: 9px; height: 9px; animation-duration: 10s; animation-delay: 3s; }
+        .loader-bubbles span:nth-child(6) { left: 88%; width: 5px; height: 5px; animation-duration: 7.5s; animation-delay: 5s; }
+
+        @keyframes loaderPing {
+            0% { transform: scale(0.7); opacity: 0.9; }
+            100% { transform: scale(2.1); opacity: 0; }
+        }
+
+        @keyframes loaderFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(-5px); }
+        }
+
+        @keyframes loaderSweep {
+            0% { left: -30%; }
+            100% { left: 100%; }
+        }
+
+        @keyframes loaderRise {
+            0% { transform: translate(0, 0); opacity: 0; }
+            10% { opacity: 1; }
+            50% { transform: translate(10px, -50vh); }
+            90% { opacity: 1; }
+            100% { transform: translate(-6px, -105vh); opacity: 0; }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .loader-mark img,
+            .loader-mark::before,
+            .loader-mark::after,
+            .loader-track::after,
+            .loader-bubbles span {
+                animation: none;
+            }
+
+            .loader-bubbles {
+                display: none;
+            }
         }
 
         @media (max-width: 520px) {
@@ -470,7 +643,7 @@
 
     <header class="hud-top">
         <div class="hud-title">
-            <img src="../Assets/opt/misc/auv-logo-64.webp" alt="AUV IIITDM logo" width="32" height="32">
+            <img src="../Assets/opt/misc/auv-logo-white-64.webp" srcset="../Assets/opt/misc/auv-logo-white-128.webp 2x" alt="AUV IIITDM logo" width="32" height="32">
             <h1 id="modelBadge">AUV 3D Viewer</h1>
         </div>
         <div class="hud-actions">
@@ -565,10 +738,20 @@
     </p>
 
     <div class="loader" id="loader" role="status" aria-live="polite">
-        <h2 id="loaderTitle">Diving in…</h2>
-        <div class="loader-track"><div class="loader-bar" id="loaderBar"></div></div>
-        <p id="loaderText">Loading 3D model…</p>
-        <a class="chip" href="../vehicles.html">Back to vehicles</a>
+        <div class="loader-bubbles" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
+        <div class="loader-inner">
+            <div class="loader-mark" aria-hidden="true"><img src="../Assets/opt/misc/auv-logo-white-128.webp" alt="" width="64" height="36"></div>
+            <span class="loader-eyebrow" id="loaderEyebrow">Diving in</span>
+            <h2 id="loaderTitle">The vehicle</h2>
+            <div class="loader-meter">
+                <div class="loader-meter-row">
+                    <p id="loaderText">Loading 3D model…</p>
+                    <span class="loader-pct" id="loaderPct">0%</span>
+                </div>
+                <div class="loader-track"><div class="loader-bar" id="loaderBar"></div></div>
+            </div>
+            <a class="loader-back" href="../vehicles.html">&larr; Back to vehicles</a>
+        </div>
     </div>
 
     <script>
@@ -576,8 +759,18 @@
         (function () {
             const model = (new URLSearchParams(location.search).get('model') || 'nebula').toLowerCase();
             document.getElementById('backLink').href = '../vehicles.html?vehicle=' + encodeURIComponent(model);
+            document.querySelector('.loader-back').href = document.getElementById('backLink').href;
             const names = { moses: 'AUV Moses', nebula: 'AUV Nebula', marco: 'AUV Marco' };
-            document.getElementById('loaderTitle').textContent = 'Diving in with ' + (names[model] || 'the vehicle') + '…';
+            document.getElementById('loaderTitle').textContent = names[model] || 'The vehicle';
+            if (new URLSearchParams(location.search).get('view') === 'outside') document.getElementById('loaderEyebrow').textContent = 'Outside view · pool';
+            // the percentage follows the bar; the sweep stops once real progress shows
+            const bar = document.getElementById('loaderBar');
+            const pct = document.getElementById('loaderPct');
+            new MutationObserver(() => {
+                const w = parseFloat(bar.style.width) || 0;
+                pct.textContent = Math.round(w) + '%';
+                bar.parentElement.classList.toggle('has-progress', w > 0);
+            }).observe(bar, { attributes: true, attributeFilter: ['style'] });
 
             const fs = document.getElementById('fullscreenBtn');
             const root = document.documentElement;
@@ -620,9 +813,9 @@
                 const v = 'https://cdn.jsdelivr.net/npm/three@v0.113.0';
                 add(v)
                     .then(() => Promise.all([add(v + '/examples/js/controls/OrbitControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js'), add(v + '/examples/js/loaders/DRACOLoader.js')]))
-                    .then(() => add('main.js?v=44'));
+                    .then(() => add('main.js?v=46'));
             } else {
-                add('dive.js?v=4', true);
+                add('dive.js?v=5', true);
             }
         })();
     </script>
