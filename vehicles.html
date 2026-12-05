@@ -12,7 +12,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=40">
+    <link rel="stylesheet" href="style.css?v=41">
 </head>
 
 <body>
@@ -80,20 +80,15 @@
                 <section class="vh-panel" role="tabpanel" id="panel-nebula" aria-labelledby="tab-nebula" hidden>
                     <div class="vh-media">
                             <img src="Assets/opt/vehicles/nebula-1224.webp" srcset="Assets/opt/vehicles/nebula-800.webp 800w, Assets/opt/vehicles/nebula-1224.webp 1224w" sizes="(max-width: 999px) 100vw, 50vw" width="1224" height="1152" alt="AUV Nebula" loading="lazy" decoding="async">
-                            <a class="vh-3d-chip" href="webgl-water/?model=nebula"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg> View in 3D</a>
                     </div>
                     <div class="vh-info">
-                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2025</span><span class="vh-pill">Winner, IIT Madras 2026</span><span class="vh-pill">Runner-up, IIT Madras 2025</span><span class="vh-pill">3rd, AMUROVc</span></div>
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2025</span><span class="vh-pill">6 DOF</span><span class="vh-pill">Winner, IIT Madras 2026</span><span class="vh-pill">Runner-up, IIT Madras 2025</span><span class="vh-pill">3rd, AMUROVc</span></div>
                         <h2 class="vh-name">AUV Nebula</h2>
                         <h3 class="vh-block-title">Features</h3>
                         <dl class="vh-rows">
                                 <div class="vh-row"><dt>Evolution</dt><dd>Built in several iterations: v1, v2 and an ROV setup.</dd></div>
                                 <div class="vh-row"><dt>Design</dt><dd>Modular architecture engineered for rapid reconfiguration and better hydrodynamics.</dd></div>
                         </dl>
-                            <h3 class="vh-block-title">Specifications</h3>
-                            <dl class="vh-rows vh-rows--specs">
-                                <div class="vh-row"><dt>DOFs</dt><dd>6</dd></div>
-                            </dl>
                             <a href="webgl-water/?model=nebula" class="btn-primary vh-cta"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg> View in 3D</a>
                     </div>
                 </section>
@@ -131,7 +126,7 @@
                         </dl>
                     </div>
                 </section>
-                <section class="vh-panel" role="tabpanel" id="panel-auv3" aria-labelledby="tab-auv3" hidden>
+                <section class="vh-panel" data-has-specs role="tabpanel" id="panel-auv3" aria-labelledby="tab-auv3" hidden>
                     <div class="vh-media">
                             <img src="Assets/opt/vehicles/auvv3-1400.webp" srcset="Assets/opt/vehicles/auvv3-800.webp 800w, Assets/opt/vehicles/auvv3-1400.webp 1400w" sizes="(max-width: 999px) 100vw, 50vw" width="1600" height="900" alt="AUV V3.0 Nemo" loading="lazy" decoding="async">
                     </div>
@@ -145,17 +140,16 @@
                                 <div class="vh-row"><dt>Control</dt><dd>5 DOF (heave, surge, sway, yaw, roll) with a vectored thruster layout.</dd></div>
                                 <div class="vh-row"><dt>Vision</dt><dd>OAK-D series 3 camera for 3D vision and path planning.</dd></div>
                         </dl>
-                            <h3 class="vh-block-title">Specifications</h3>
-                            <dl class="vh-rows vh-rows--specs">
-                                <div class="vh-row"><dt>Dimensions</dt><dd>49.2 &times; 45.4 &times; 40 cm</dd></div>
-                                <div class="vh-row"><dt>Weight</dt><dd>11 kg</dd></div>
-                                <div class="vh-row"><dt>DOFs</dt><dd>5</dd></div>
-                                <div class="vh-row"><dt>Thrusters</dt><dd>4 &times; T100, 2 &times; T200</dd></div>
-                                <div class="vh-row"><dt>Processor</dt><dd>Orin Nano, STM32</dd></div>
-                            </dl>
                     </div>
+                    <dl class="vh-specs" aria-label="Specifications">
+                        <div class="vh-spec"><dt>Dimensions</dt><dd>49.2 &times; 45.4 &times; 40 cm</dd></div>
+                        <div class="vh-spec"><dt>Weight</dt><dd>11 kg</dd></div>
+                        <div class="vh-spec"><dt>DOFs</dt><dd>5</dd></div>
+                        <div class="vh-spec"><dt>Thrusters</dt><dd>4 &times; T100, 2 &times; T200</dd></div>
+                        <div class="vh-spec"><dt>Processor</dt><dd>Orin Nano, STM32</dd></div>
+                    </dl>
                 </section>
-                <section class="vh-panel" role="tabpanel" id="panel-auv2" aria-labelledby="tab-auv2" hidden>
+                <section class="vh-panel" data-has-specs role="tabpanel" id="panel-auv2" aria-labelledby="tab-auv2" hidden>
                     <div class="vh-media">
                             <img src="Assets/opt/vehicles/auvv2-1040.webp" srcset="Assets/opt/vehicles/auvv2-800.webp 800w, Assets/opt/vehicles/auvv2-1040.webp 1040w" sizes="(max-width: 999px) 100vw, 50vw" width="1040" height="780" alt="AUV V2.0 in the pool" loading="lazy" decoding="async">
                     </div>
@@ -168,17 +162,16 @@
                                 <div class="vh-row"><dt>Acoustics</dt><dd>Custom hydrophone array (passive sonar).</dd></div>
                                 <div class="vh-row"><dt>Vision</dt><dd>YOLOv3 with ROS for object detection.</dd></div>
                         </dl>
-                            <h3 class="vh-block-title">Specifications</h3>
-                            <dl class="vh-rows vh-rows--specs">
-                                <div class="vh-row"><dt>Dimensions</dt><dd>53 &times; 73 &times; 35.5 cm</dd></div>
-                                <div class="vh-row"><dt>Weight</dt><dd>22 kg</dd></div>
-                                <div class="vh-row"><dt>DOFs</dt><dd>5</dd></div>
-                                <div class="vh-row"><dt>Thrusters</dt><dd>4 &times; T100, 2 &times; T200</dd></div>
-                                <div class="vh-row"><dt>Processor</dt><dd>Jetson Nano, RPi 3, Arduino Mega</dd></div>
-                            </dl>
                     </div>
+                    <dl class="vh-specs" aria-label="Specifications">
+                        <div class="vh-spec"><dt>Dimensions</dt><dd>53 &times; 73 &times; 35.5 cm</dd></div>
+                        <div class="vh-spec"><dt>Weight</dt><dd>22 kg</dd></div>
+                        <div class="vh-spec"><dt>DOFs</dt><dd>5</dd></div>
+                        <div class="vh-spec"><dt>Thrusters</dt><dd>4 &times; T100, 2 &times; T200</dd></div>
+                        <div class="vh-spec"><dt>Processor</dt><dd>Jetson Nano, RPi 3, Arduino Mega</dd></div>
+                    </dl>
                 </section>
-                <section class="vh-panel" role="tabpanel" id="panel-auv1" aria-labelledby="tab-auv1" hidden>
+                <section class="vh-panel" data-has-specs role="tabpanel" id="panel-auv1" aria-labelledby="tab-auv1" hidden>
                     <div class="vh-media">
                             <img src="Assets/opt/vehicles/auvv1-765.webp" srcset="Assets/opt/vehicles/auvv1-765.webp 765w" sizes="(max-width: 999px) 100vw, 50vw" width="765" height="671" alt="AUV V1.0" loading="lazy" decoding="async">
                     </div>
@@ -191,15 +184,14 @@
                                 <div class="vh-row"><dt>Control</dt><dd>4 DOF: heave, surge, pitch, yaw.</dd></div>
                                 <div class="vh-row"><dt>Compute</dt><dd>Dual processing with an RPi 3 and an Arduino Mega.</dd></div>
                         </dl>
-                            <h3 class="vh-block-title">Specifications</h3>
-                            <dl class="vh-rows vh-rows--specs">
-                                <div class="vh-row"><dt>Dimensions</dt><dd>80 &times; 55 &times; 40 cm</dd></div>
-                                <div class="vh-row"><dt>Weight</dt><dd>20 kg</dd></div>
-                                <div class="vh-row"><dt>DOFs</dt><dd>4</dd></div>
-                                <div class="vh-row"><dt>Thrusters</dt><dd>4 &times; T100</dd></div>
-                                <div class="vh-row"><dt>Processor</dt><dd>RPi 3, Arduino Mega</dd></div>
-                            </dl>
                     </div>
+                    <dl class="vh-specs" aria-label="Specifications">
+                        <div class="vh-spec"><dt>Dimensions</dt><dd>80 &times; 55 &times; 40 cm</dd></div>
+                        <div class="vh-spec"><dt>Weight</dt><dd>20 kg</dd></div>
+                        <div class="vh-spec"><dt>DOFs</dt><dd>4</dd></div>
+                        <div class="vh-spec"><dt>Thrusters</dt><dd>4 &times; T100</dd></div>
+                        <div class="vh-spec"><dt>Processor</dt><dd>RPi 3, Arduino Mega</dd></div>
+                    </dl>
                 </section>
             </main>
         </div>

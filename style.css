@@ -1300,18 +1300,21 @@ nav.nav-scrolled::before {
 }
 
 .vh-tab:focus-visible,
-.vh-3d-card:focus-visible,
-.vh-3d-chip:focus-visible {
+.vh-3d-card:focus-visible {
     outline: 2px solid #ffffff;
     outline-offset: 3px;
 }
 
-/* Panel */
+/* Panel: media | details on top, full-width spec strip underneath */
 .vh-panel {
     flex: 1;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    min-height: min(720px, calc(100dvh - 72px - 150px));
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    grid-template-areas:
+        "media info"
+        "specs specs";
+    min-height: 0;
 }
 
 .vh-panel[hidden] {
@@ -1319,60 +1322,33 @@ nav.nav-scrolled::before {
 }
 
 .vh-media {
+    grid-area: media;
     position: relative;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: clamp(20px, 3vw, 48px);
+    min-width: 0;
+    min-height: 0;
+    padding: clamp(16px, 2.4vw, 36px);
     border-right: 1px solid var(--line);
     background: rgba(0, 0, 0, 0.15);
-    min-width: 0;
 }
 
-/* Photos are shown whole, never cropped */
+/* Photos are shown whole, never cropped, and scale to the panel */
 .vh-media > img {
     width: 100%;
-    height: auto;
-    max-height: min(620px, 70dvh);
+    height: 100%;
+    max-width: none;
+    max-height: 100%;
     object-fit: contain;
-    border-radius: 16px;
 }
 
-.vh-3d-chip {
-    position: absolute;
-    left: clamp(28px, 3.5vw, 60px);
-    bottom: clamp(28px, 3.5vw, 60px);
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 40px;
-    padding: 0 16px;
-    border-radius: 999px;
-    border: 1px solid rgba(255, 255, 255, 0.25);
-    background: rgba(2, 22, 60, 0.8);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
-    color: #ffffff;
-    font-size: var(--fs-label);
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    text-decoration: none;
-    transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
-}
-
-.vh-3d-chip:hover {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: var(--ink);
-}
-
-/* 3D launcher for vehicles without photos */
+/* 3D launcher / placeholder when there is no photo */
 .vh-3d-card,
 .vh-placeholder {
     width: 100%;
-    max-width: 560px;
-    aspect-ratio: 4 / 3;
+    height: 100%;
+    min-height: 260px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1406,8 +1382,7 @@ nav.nav-scrolled::before {
     filter: drop-shadow(0 0 16px rgba(0, 200, 255, 0.5));
 }
 
-.vh-3d-title,
-.vh-placeholder-name {
+.vh-3d-title {
     font-size: var(--fs-h3);
     font-weight: 600;
     color: #ffffff;
@@ -1417,6 +1392,7 @@ nav.nav-scrolled::before {
     font-size: var(--fs-h2);
     font-weight: 700;
     letter-spacing: -0.02em;
+    color: #ffffff;
 }
 
 .vh-3d-note {
@@ -1426,12 +1402,15 @@ nav.nav-scrolled::before {
 
 /* Details */
 .vh-info {
+    grid-area: info;
     display: flex;
     flex-direction: column;
+    justify-content: center;
     align-items: flex-start;
-    gap: 14px;
-    padding: clamp(24px, 3.5vw, 56px) clamp(20px, 4vw, 64px);
+    gap: 12px;
     min-width: 0;
+    min-height: 0;
+    padding: clamp(20px, 3vw, 48px) clamp(20px, 4vw, 64px);
 }
 
 .vh-pills {
@@ -1458,7 +1437,7 @@ nav.nav-scrolled::before {
 }
 
 .vh-name {
-    margin: 0 0 6px;
+    margin: 0 0 4px;
     font-size: var(--fs-h2);
     font-weight: 700;
     line-height: 1.05;
@@ -1467,7 +1446,7 @@ nav.nav-scrolled::before {
 }
 
 .vh-block-title {
-    margin: 10px 0 0;
+    margin: 6px 0 0;
     font-size: var(--fs-label);
     font-weight: 700;
     letter-spacing: 0.16em;
@@ -1483,41 +1462,106 @@ nav.nav-scrolled::before {
 
 .vh-row {
     display: grid;
-    grid-template-columns: minmax(110px, 30%) minmax(0, 1fr);
+    grid-template-columns: 7.5rem minmax(0, 1fr);
     gap: 16px;
-    padding: 12px 0;
+    padding: 10px 0;
     border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
 .vh-row dt {
     font-size: var(--fs-small);
     font-weight: 600;
+    line-height: 1.7;
     color: rgba(234, 234, 237, 0.6);
 }
 
 .vh-row dd {
     margin: 0;
     font-size: var(--fs-body);
-    line-height: 1.55;
+    line-height: 1.5;
     color: #eaeaed;
 }
 
-.vh-rows--specs .vh-row dd {
+.vh-cta {
+    margin-top: 8px;
+    min-height: 46px;
+}
+
+/* Spec strip: one cell per spec, thin lines between, like the About stats */
+.vh-specs {
+    grid-area: specs;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    margin: 0;
+    border-top: 1px solid var(--line);
+}
+
+.vh-spec {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: clamp(14px, 1.6vw, 22px) clamp(20px, 2.4vw, 36px);
+    border-right: 1px solid var(--line);
+    min-width: 0;
+}
+
+.vh-spec:last-child {
+    border-right: none;
+}
+
+.vh-spec dt {
+    font-size: var(--fs-label);
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: rgba(0, 200, 255, 0.85);
+}
+
+.vh-spec dd {
+    margin: 0;
+    font-size: var(--fs-body);
     font-weight: 600;
+    line-height: 1.35;
     color: #ffffff;
     font-variant-numeric: tabular-nums;
 }
 
-.vh-cta {
-    margin-top: 10px;
-    min-height: 48px;
+/* Desktop with enough height: the whole page fits one screen, no scrolling */
+@media (min-width: 1000px) and (min-height: 720px) {
+    .vh-page {
+        height: calc(100vh - 72px);
+        height: calc(100dvh - 72px);
+    }
+
+    /* safety net on tighter screens: details scroll inside their panel */
+    .vh-info {
+        overflow-y: auto;
+        scrollbar-width: thin;
+    }
+
+    .vh-header {
+        padding-top: clamp(18px, 3vh, 32px);
+        padding-bottom: clamp(18px, 3vh, 32px);
+    }
+
+    .vh-heading {
+        font-size: clamp(2.4rem, 1.2rem + 3vw, 4.5rem);
+    }
 }
 
-/* Tablet & phone */
+/* Desktop but short screen: page scrolls, keep the photo a sensible size */
+@media (min-width: 1000px) and (max-height: 719px) {
+    .vh-panel {
+        min-height: 520px;
+    }
+}
+
+/* Tablet & phone: stacked, compact */
 @media (max-width: 999px) {
     .vh-header {
         flex-direction: column;
         align-items: flex-start;
+        gap: 16px;
     }
 
     .vh-tabs {
@@ -1536,16 +1580,52 @@ nav.nav-scrolled::before {
 
     .vh-panel {
         grid-template-columns: 1fr;
-        min-height: 0;
+        grid-template-rows: auto auto auto;
+        grid-template-areas:
+            "media"
+            "info"
+            "specs";
     }
 
     .vh-media {
         border-right: none;
         border-bottom: 1px solid var(--line);
+        padding: 16px;
     }
 
     .vh-media > img {
-        max-height: 60dvh;
+        height: auto;
+        max-height: 42vh;
+        max-height: 42dvh;
+    }
+
+    .vh-3d-card,
+    .vh-placeholder {
+        min-height: 0;
+        aspect-ratio: 16 / 9;
+        height: auto;
+    }
+
+    .vh-info {
+        justify-content: flex-start;
+    }
+
+    .vh-specs {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .vh-spec {
+        border-bottom: 1px solid var(--line);
+    }
+
+    .vh-spec:nth-child(2n) {
+        border-right: none;
+    }
+
+    /* odd count: last cell spans the full row */
+    .vh-spec:nth-child(odd):last-child {
+        grid-column: 1 / -1;
+        border-right: none;
     }
 }
 
@@ -1556,18 +1636,18 @@ nav.nav-scrolled::before {
         padding-right: 20px;
     }
 
-    .vh-media {
-        padding: 16px;
-    }
-
-    .vh-3d-chip {
-        left: 28px;
-        bottom: 28px;
+    .vh-header {
+        padding-top: 24px;
+        padding-bottom: 20px;
     }
 
     .vh-row {
         grid-template-columns: 1fr;
-        gap: 2px;
+        gap: 0;
+    }
+
+    .vh-spec {
+        padding: 14px 20px;
     }
 }
 
