@@ -286,71 +286,63 @@
             display: inline;
         }
 
-        /* Touch joysticks: left moves, right turns and goes up/down */
-        .joy {
-            position: fixed;
-            bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px));
-            z-index: 10;
+        /* Touch bar: same panel and keys as the desktop bar, sized for thumbs */
+        .controls-touch {
             display: none;
-            width: 128px;
-            height: 128px;
-            border: 1px solid var(--edge);
-            border-radius: 50%;
-            background: rgba(2, 22, 60, 0.35);
-            -webkit-backdrop-filter: blur(6px);
-            backdrop-filter: blur(6px);
-            touch-action: none;
-            user-select: none;
-            -webkit-user-select: none;
         }
 
-        .joy-left {
-            left: max(20px, env(safe-area-inset-left));
+        .ctl-pad {
+            display: grid;
+            grid-template-columns: repeat(3, 44px);
+            grid-template-rows: repeat(2, 44px);
+            gap: 6px;
         }
 
-        .joy-right {
-            right: max(20px, env(safe-area-inset-right));
+        .ctl-pad .key {
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            font-size: 1.05rem;
+            border-radius: 12px;
         }
 
-        .joy-knob {
-            position: absolute;
-            top: 50%;
-            left: 50%;
-            width: 54px;
-            height: 54px;
-            margin: -27px 0 0 -27px;
-            border: 1px solid rgba(255, 255, 255, 0.4);
-            border-radius: 50%;
-            background: rgba(255, 255, 255, 0.16);
-            pointer-events: none;
+        .pad-up { grid-column: 2; grid-row: 1; }
+        .pad-left { grid-column: 1; grid-row: 2; }
+        .pad-down { grid-column: 2; grid-row: 2; }
+        .pad-right { grid-column: 3; grid-row: 2; }
+
+        .ctl-pad-2 {
+            grid-template-columns: repeat(2, 50px);
         }
 
-        .joy.is-active .joy-knob {
-            background: var(--accent);
-            border-color: var(--accent);
+        .ctl-pad-2 .key[data-key=" "],
+        .ctl-pad-2 .key[data-key="shift"] {
+            font-size: 0.78rem;
         }
 
-        .joy-label {
-            position: absolute;
-            left: 0;
-            right: 0;
-            top: -22px;
-            font-size: 0.68rem;
-            font-weight: 700;
-            letter-spacing: 0.06em;
-            text-transform: uppercase;
-            text-align: center;
-            color: rgba(255, 255, 255, 0.7);
-            pointer-events: none;
+        .ctl-pad-1 {
+            grid-template-columns: 54px;
+        }
+
+        .ctl-pad .key-tall {
+            grid-row: 1 / span 2;
+            font-size: 0.78rem;
         }
 
         @media (pointer: coarse) {
-            .joy {
-                display: block;
+            .controls-desk {
+                display: none !important;
             }
 
-            .controls {
-                display: none !important;
+            body[data-mode] .controls-touch {
+                display: flex;
+                flex-wrap: nowrap;
+                bottom: max(12px, env(safe-area-inset-bottom));
+                max-width: calc(100% - 16px);
+            }
+
+            .controls-touch .ctl-group {
+                padding: 8px 8px 7px;
             }
 
             .hint-touch {
@@ -361,10 +353,26 @@
                 top: calc(max(16px, env(safe-area-inset-top)) + 56px);
                 bottom: auto;
                 max-width: calc(100% - 32px);
+                padding: 8px 14px;
                 white-space: normal;
                 text-align: center;
                 justify-content: center;
-                border-radius: 16px;
+            }
+        }
+
+        /* very narrow phones: slightly smaller keys so the bar still fits */
+        @media (pointer: coarse) and (max-width: 360px) {
+            .ctl-pad {
+                grid-template-columns: repeat(3, 40px);
+                grid-template-rows: repeat(2, 40px);
+            }
+
+            .ctl-pad-2 {
+                grid-template-columns: repeat(2, 48px);
+            }
+
+            .ctl-pad-1 {
+                grid-template-columns: 50px;
             }
         }
 
@@ -482,7 +490,7 @@
         </div>
     </header>
 
-    <nav class="controls" aria-label="Controls">
+    <nav class="controls controls-desk" aria-label="Controls">
         <div class="ctl-group">
             <span class="ctl-keys">
                 <button type="button" class="key" data-key="w">W</button>
@@ -524,14 +532,37 @@
             <span class="ctl-label"><span class="for-swim">Pilot vehicle</span><span class="for-pilot">Back to swimming</span></span>
         </div>
     </nav>
+    <nav class="controls controls-touch" aria-label="Touch controls">
+        <div class="ctl-group">
+            <span class="ctl-pad">
+                <button type="button" class="key pad-up" data-key="w" aria-label="Forward">&uarr;</button>
+                <button type="button" class="key pad-left" data-key="a" aria-label="Left">&larr;</button>
+                <button type="button" class="key pad-down" data-key="s" aria-label="Back">&darr;</button>
+                <button type="button" class="key pad-right" data-key="d" aria-label="Right">&rarr;</button>
+            </span>
+            <span class="ctl-label"><span class="for-swim">Swim</span><span class="for-pilot">Drive</span></span>
+        </div>
+        <div class="ctl-group">
+            <span class="ctl-pad ctl-pad-2">
+                <button type="button" class="key" data-key="q" aria-label="Turn left">&#8634;</button>
+                <button type="button" class="key" data-key="e" aria-label="Turn right">&#8635;</button>
+                <button type="button" class="key" data-key=" " aria-label="Up">Up</button>
+                <button type="button" class="key" data-key="shift" aria-label="Down">Down</button>
+            </span>
+            <span class="ctl-label">Turn · Up / down</span>
+        </div>
+        <div class="ctl-group ctl-v">
+            <span class="ctl-pad ctl-pad-1">
+                <button type="button" class="key key-tall" data-action="toggle-control"><span class="for-swim">Pilot</span><span class="for-pilot">Swim</span></button>
+            </span>
+            <span class="ctl-label">Switch</span>
+        </div>
+    </nav>
     <p class="hint hint-touch" role="note">
-        <span class="for-swim">Left stick swims, right stick turns and goes up or down. Drag to look.</span>
-        <span class="for-pilot not-orbit">Left stick drives and strafes, right stick yaws and changes depth. Drag to orbit.</span>
-        <span class="for-orbit">Left stick drives and strafes, right stick turns and changes depth. Drag to rotate the view, or drag the vehicle.</span>
+        <span class="for-swim">Drag to look around</span>
+        <span class="for-pilot not-orbit">Drag to orbit the vehicle</span>
+        <span class="for-orbit">Drag to rotate · drag the vehicle to move it</span>
     </p>
-
-    <div class="joy joy-left" data-joy="left" aria-hidden="true"><span class="joy-label">Move</span><div class="joy-knob"></div></div>
-    <div class="joy joy-right" data-joy="right" aria-hidden="true"><span class="joy-label">Turn · Up / down</span><div class="joy-knob"></div></div>
 
     <div class="loader" id="loader" role="status" aria-live="polite">
         <h2 id="loaderTitle">Diving in…</h2>
@@ -589,9 +620,9 @@
                 const v = 'https://cdn.jsdelivr.net/npm/three@v0.113.0';
                 add(v)
                     .then(() => Promise.all([add(v + '/examples/js/controls/OrbitControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js'), add(v + '/examples/js/loaders/DRACOLoader.js')]))
-                    .then(() => add('main.js?v=43'));
+                    .then(() => add('main.js?v=44'));
             } else {
-                add('dive.js?v=3', true);
+                add('dive.js?v=4', true);
             }
         })();
     </script>
