@@ -5,6 +5,8 @@ precision highp int;
 
 uniform float underwater;
 uniform samplerCube sky;
+uniform float fogDensity;
+uniform vec3 fogColor;
 
 varying vec3 eye;
 varying vec3 pos;
@@ -56,6 +58,11 @@ void main() {
     vec3 refractedColor = getSurfaceRayColor(pos, refractedRay, vec3(1.0)) * vec3(0.8, 1.0, 1.1);
 
     gl_FragColor = vec4(mix(reflectedColor, refractedColor, (1.0 - fresnel) * length(refractedRay)), 1.0);
+
+    if (fogDensity > 0.0) {
+      float d = length(pos - eye);
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-d * fogDensity * 0.8));
+    }
   } else {
     vec3 reflectedRay = reflect(incomingRay, normal);
     vec3 refractedRay = refract(incomingRay, normal, IOR_AIR / IOR_WATER);

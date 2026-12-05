@@ -1,95 +1,399 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 
 <head>
+    <meta charset="UTF-8">
     <title>AUV 3D Viewer</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="description" content="Dive into the pool and explore AUV IIITDM's underwater vehicles in 3D.">
     <link rel="icon" type="image/png" href="../Assets/opt/misc/favicon-48.png">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
     <style>
-        body {
-            margin: 0;
-            overflow: hidden;
-            background: #1a1a2e;
-            width: 100%;
-            height: 100%;
-            font-family: 'Plus Jakarta Sans', sans-serif;
+        :root {
+            --accent: #00c8ff;
+            --ink: #021a48;
+            --glass: rgba(2, 22, 60, 0.62);
+            --edge: rgba(255, 255, 255, 0.18);
         }
 
-        html {
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
             width: 100%;
             height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: #0a3c52;
+            font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+            color: #fff;
+            -webkit-font-smoothing: antialiased;
+            overscroll-behavior: none;
         }
 
         canvas {
             display: block;
             width: 100%;
             height: 100%;
+            touch-action: none;
+            cursor: grab;
         }
 
-        .viewer-hud {
-            position: absolute;
-            top: 20px;
-            left: 24px;
-            z-index: 100;
+        canvas.is-looking {
+            cursor: grabbing;
+        }
+
+        /* Soft dark edges while diving: feels like looking through a mask */
+        .vignette {
+            position: fixed;
+            inset: 0;
             pointer-events: none;
+            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 18, 34, 0.55) 100%);
+            opacity: 0;
+            transition: opacity 0.6s ease;
+        }
+
+        body[data-mode="dive"] .vignette {
+            opacity: 1;
+        }
+
+        /* Glass chips */
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            min-height: 40px;
+            padding: 0 16px;
+            border: 1px solid var(--edge);
+            border-radius: 999px;
+            background: var(--glass);
+            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(10px);
+            color: #fff;
+            font: 600 0.85rem/1 'Plus Jakarta Sans', sans-serif;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+        }
+
+        .chip:hover {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--ink);
+        }
+
+        .chip:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: 3px;
+        }
+
+        .hud-top {
+            position: fixed;
+            top: max(16px, env(safe-area-inset-top));
+            left: 16px;
+            right: 16px;
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            pointer-events: none;
+        }
+
+        .hud-top > * {
+            pointer-events: auto;
+        }
+
+        .hud-title {
             display: flex;
             align-items: center;
             gap: 12px;
+            min-width: 0;
         }
 
-        .viewer-hud img {
+        .hud-title img {
             width: 32px;
             height: 32px;
-            object-fit: contain;
+            flex-shrink: 0;
             filter: drop-shadow(0 0 8px rgba(0, 200, 255, 0.6));
         }
 
-        .viewer-hud h1 {
+        .hud-title h1 {
             margin: 0;
-            font-size: 1.15rem;
+            font-size: 1.1rem;
             font-weight: 800;
-            color: #00c8ff;
-            letter-spacing: 0.5px;
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.85);
+            letter-spacing: 0.01em;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
         }
 
-        .viewer-instructions {
-            position: absolute;
-            bottom: 20px;
+        .hud-actions {
+            display: flex;
+            gap: 8px;
+            flex-shrink: 0;
+        }
+
+        /* Control hints */
+        .hint {
+            position: fixed;
             left: 50%;
+            bottom: max(20px, env(safe-area-inset-bottom));
             transform: translateX(-50%);
-            z-index: 100;
-            pointer-events: none;
-            color: rgba(255, 255, 255, 0.7);
-            font-size: 0.85rem;
-            background: rgba(2, 22, 60, 0.6);
-            backdrop-filter: blur(8px);
-            padding: 6px 16px;
-            border-radius: 20px;
-            border: 1px solid rgba(0, 200, 255, 0.25);
-            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8);
+            z-index: 10;
+            display: flex;
+            gap: 14px;
+            padding: 10px 18px;
+            border: 1px solid var(--edge);
+            border-radius: 999px;
+            background: var(--glass);
+            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(10px);
+            font-size: 0.8rem;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.85);
             white-space: nowrap;
+            pointer-events: none;
+            transition: opacity 0.6s ease;
+        }
+
+        .hint kbd {
+            display: inline-block;
+            min-width: 1.6em;
+            padding: 1px 6px;
+            margin: 0 2px;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 6px;
+            font: 700 0.72rem/1.5 'Plus Jakarta Sans', sans-serif;
+            text-align: center;
+            color: #fff;
+        }
+
+        .hint-orbit {
+            display: none;
+        }
+
+        body[data-mode="orbit"] .hint-dive {
+            display: none;
+        }
+
+        body[data-mode="orbit"] .hint-orbit {
+            display: flex;
+        }
+
+        /* Touch swim pad: only on touch screens, only while diving */
+        .swim-pad {
+            position: fixed;
+            right: 16px;
+            bottom: max(20px, env(safe-area-inset-bottom));
+            z-index: 10;
+            display: none;
+            grid-template-columns: 56px 56px;
+            grid-template-rows: 56px 56px;
+            gap: 10px;
+        }
+
+        .swim-pad button {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid var(--edge);
+            border-radius: 16px;
+            background: var(--glass);
+            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(10px);
+            color: #fff;
+            font: 700 0.7rem/1 'Plus Jakarta Sans', sans-serif;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .swim-pad button.is-pressed {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--ink);
+        }
+
+        @media (pointer: coarse) {
+            body[data-mode="dive"] .swim-pad {
+                display: grid;
+            }
+
+            .hint-dive .desk {
+                display: none;
+            }
+
+            .hint {
+                left: 16px;
+                transform: none;
+                max-width: calc(100% - 176px);
+                white-space: normal;
+                border-radius: 16px;
+            }
+        }
+
+        @media (pointer: fine) {
+            .hint-dive .touch {
+                display: none;
+            }
+        }
+
+        /* Loading overlay */
+        .loader {
+            position: fixed;
+            inset: 0;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 16px;
+            padding: 24px;
+            background: radial-gradient(circle at 50% 40%, rgba(0, 200, 255, 0.18), transparent 60%), #052a44;
+            text-align: center;
+            transition: opacity 0.8s ease, visibility 0.8s ease;
+        }
+
+        .loader.is-done {
+            opacity: 0;
+            visibility: hidden;
+        }
+
+        .loader h2 {
+            margin: 0;
+            font-size: clamp(1.4rem, 1rem + 2vw, 2.2rem);
+            font-weight: 800;
+            letter-spacing: -0.01em;
+        }
+
+        .loader p {
+            margin: 0;
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.75);
+        }
+
+        .loader-track {
+            width: min(360px, 80vw);
+            height: 6px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.12);
+            overflow: hidden;
+        }
+
+        .loader-bar {
+            width: 0;
+            height: 100%;
+            border-radius: inherit;
+            background: var(--accent);
+            box-shadow: 0 0 16px rgba(0, 200, 255, 0.8);
+            transition: width 0.3s ease;
+        }
+
+        .loader .chip {
+            margin-top: 8px;
+        }
+
+        @media (max-width: 520px) {
+            .hud-title h1 {
+                font-size: 0.95rem;
+            }
+
+            .chip {
+                padding: 0 12px;
+                font-size: 0.78rem;
+            }
+
+            .chip .chip-label {
+                display: none;
+            }
         }
     </style>
 </head>
 
-<body>
-    <div class="viewer-hud">
-        <img src="../Assets/opt/misc/auv-logo-64.webp" alt="AUV IIITDM logo" width="32" height="32">
-        <h1 id="modelBadge">AUV 3D Viewer</h1>
-    </div>
-    <div class="viewer-instructions">
-        Drag mouse to rotate | Scroll to zoom | WASD to steer
-    </div>
-    <canvas id="canvas"></canvas>
+<body data-mode="dive">
+    <canvas id="canvas" aria-label="Interactive underwater 3D view of the vehicle"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
 
-    <script type="text/javascript" src="https://cdn.jsdelivr.net/npm/three@v0.113.0"></script>
-    <script type="text/javascript"
-        src="https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/controls/TrackballControls.js"></script>
-    <script type="text/javascript"
-        src="https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/loaders/GLTFLoader.js"></script>
-    <script type="text/javascript" src="main.js?v=31"></script>
+    <header class="hud-top">
+        <div class="hud-title">
+            <img src="../Assets/opt/misc/auv-logo-64.webp" alt="AUV IIITDM logo" width="32" height="32">
+            <h1 id="modelBadge">AUV 3D Viewer</h1>
+        </div>
+        <div class="hud-actions">
+            <a class="chip" id="backLink" href="../vehicles.html" aria-label="Back to vehicles">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>
+                <span class="chip-label">Vehicles</span>
+            </a>
+            <button type="button" class="chip" id="modeToggle" aria-pressed="false">Outside view</button>
+            <button type="button" class="chip" id="fullscreenBtn" aria-label="Full screen">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
+            </button>
+        </div>
+    </header>
+
+    <div class="hint hint-dive" role="note">
+        <span class="desk">Drag to look</span>
+        <span class="desk"><kbd>W</kbd><kbd>S</kbd> or scroll to swim</span>
+        <span class="desk"><kbd>A</kbd><kbd>D</kbd> drift</span>
+        <span class="desk"><kbd>Space</kbd><kbd>Shift</kbd> up / down</span>
+        <span class="touch">Drag to look around. Hold the buttons to swim.</span>
+    </div>
+    <div class="hint hint-orbit" role="note">
+        <span>Drag to rotate</span>
+        <span>Scroll to zoom</span>
+        <span><kbd>W</kbd><kbd>S</kbd> move the vehicle</span>
+    </div>
+
+    <div class="swim-pad" aria-label="Swim controls">
+        <button type="button" data-swim="u:1" aria-label="Swim up">UP</button>
+        <button type="button" data-swim="f:1" aria-label="Swim forward">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l5-5 5 5"/></svg>
+        </button>
+        <button type="button" data-swim="u:-1" aria-label="Swim down">DOWN</button>
+        <button type="button" data-swim="f:-1" aria-label="Swim back">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg>
+        </button>
+    </div>
+
+    <div class="loader" id="loader" role="status" aria-live="polite">
+        <h2 id="loaderTitle">Diving in…</h2>
+        <div class="loader-track"><div class="loader-bar" id="loaderBar"></div></div>
+        <p id="loaderText">Loading 3D model…</p>
+        <a class="chip" href="../vehicles.html">Back to vehicles</a>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/three@v0.113.0"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/controls/TrackballControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/loaders/GLTFLoader.js"></script>
+    <script>
+        // Back link returns to the same vehicle; fullscreen toggle; hide hints after a while
+        (function () {
+            const model = (new URLSearchParams(location.search).get('model') || 'nebula').toLowerCase();
+            document.getElementById('backLink').href = '../vehicles.html?vehicle=' + encodeURIComponent(model);
+            const names = { moses: 'AUV Moses', nebula: 'AUV Nebula', marco: 'AUV Marco' };
+            document.getElementById('loaderTitle').textContent = 'Diving in with ' + (names[model] || 'the vehicle') + '…';
+
+            const fs = document.getElementById('fullscreenBtn');
+            const root = document.documentElement;
+            if (!root.requestFullscreen && !root.webkitRequestFullscreen) fs.hidden = true;
+            fs.addEventListener('click', () => {
+                if (document.fullscreenElement || document.webkitFullscreenElement) {
+                    (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+                } else {
+                    (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+                }
+            });
+
+            setTimeout(() => document.querySelectorAll('.hint').forEach(h => h.style.opacity = '0.55'), 12000);
+        })();
+    </script>
+    <script src="main.js?v=40"></script>
 </body>
 
 </html>

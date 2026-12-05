@@ -1,12 +1,9 @@
 
 const canvas = document.getElementById('canvas');
 
-// Set canvas to fullscreen
-canvas.width = window.innerWidth;
-canvas.height = window.innerHeight;
-
-const width = canvas.width;
-const height = canvas.height;
+// Canvas fills the window; kept in sync on resize below
+let width = window.innerWidth;
+let height = window.innerHeight;
 
 // Colors
 const black = new THREE.Color('black');
@@ -17,25 +14,51 @@ function loadFile(filename) {
   return new Promise((resolve, reject) => {
     const loader = new THREE.FileLoader();
 
-    loader.load(filename, (data) => {
+    // version tag so updated shaders are not served from an old cache
+    const url = filename.endsWith('.glsl') ? filename + '?v=40' : filename;
+    loader.load(url, (data) => {
       resolve(data);
-    });
+    }, undefined, reject);
   });
 }
+
+// Loading overlay (the models are large, so show real progress)
+const loadUI = (() => {
+  const box = document.getElementById('loader');
+  const bar = document.getElementById('loaderBar');
+  const text = document.getElementById('loaderText');
+  const mb = (b) => (b / 1048576).toFixed(0);
+  return {
+    progress(loaded, total) {
+      if (!box) return;
+      if (total > 0) {
+        const p = Math.min(100, loaded / total * 100);
+        bar.style.width = p.toFixed(1) + '%';
+        text.textContent = 'Loading 3D model… ' + p.toFixed(0) + '% (' + mb(loaded) + ' / ' + mb(total) + ' MB)';
+      } else {
+        text.textContent = 'Loading 3D model… ' + mb(loaded) + ' MB';
+      }
+    },
+    done() { if (box) box.classList.add('is-done'); },
+    fail() { if (text) text.textContent = 'Could not load the 3D model. Check your connection and reload.'; },
+  };
+})();
 
 // Shader chunks
 loadFile('shaders/utils.glsl').then((utils) => {
   THREE.ShaderChunk['utils'] = utils;
 
   // Create Renderer
-  const camera = new THREE.PerspectiveCamera(60, width / height, 0.01, 100);
-  // Camera positioned higher to center pool better and see from above
-  camera.position.set(2.2, 2.5, 2.2);
-  camera.lookAt(0, 0.2, 0);
+  const camera = new THREE.PerspectiveCamera(70, width / height, 0.005, 100);
 
   const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.setSize(width, height);
   renderer.autoClear = false;
+
+  // Underwater haze
+  const fogColor = new THREE.Color(0.04, 0.26, 0.36);
+  const FOG_DENSITY = 0.85;
 
   // Light direction
   const light = [0.7559289460184544, 0.7559289460184544, -0.3779644730092272];
@@ -46,8 +69,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
     canvas
   );
 
-  controls.screen.width = width;
-  controls.screen.height = height;
+  controls.handleResize();
 
   controls.rotateSpeed = 2.5;  // Camera rotation enabled
   controls.zoomSpeed = 5.0;  // Zoom enabled
@@ -230,6 +252,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
               water: { value: null },
               causticTex: { value: null },
               underwater: { value: false },
+              fogDensity: { value: 0 },
+              fogColor: { value: fogColor },
             },
             vertexShader: vertexShader,
             fragmentShader: fragmentShader,
@@ -239,9 +263,10 @@ loadFile('shaders/utils.glsl').then((utils) => {
         });
     }
 
-    draw(renderer, waterTexture, causticsTexture) {
+    draw(renderer, waterTexture, causticsTexture, fog) {
       this.material.uniforms['water'].value = waterTexture;
       this.material.uniforms['causticTex'].value = causticsTexture;
+      this.material.uniforms['fogDensity'].value = fog;
 
       this.material.side = THREE.FrontSide;
       this.material.uniforms['underwater'].value = true;
@@ -314,6 +339,9 @@ loadFile('shaders/utils.glsl').then((utils) => {
               tiles: { value: tiles },
               water: { value: null },
               causticTex: { value: null },
+              camPos: { value: new THREE.Vector3() },
+              fogDensity: { value: 0 },
+              fogColor: { value: fogColor },
             },
             vertexShader: vertexShader,
             fragmentShader: fragmentShader,
@@ -324,9 +352,11 @@ loadFile('shaders/utils.glsl').then((utils) => {
         });
     }
 
-    draw(renderer, waterTexture, causticsTexture) {
+    draw(renderer, waterTexture, causticsTexture, fog) {
       this._material.uniforms['water'].value = waterTexture;
       this._material.uniforms['causticTex'].value = causticsTexture;
+      this._material.uniforms['camPos'].value.copy(camera.position);
+      this._material.uniforms['fogDensity'].value = fog;
 
       renderer.render(this._mesh, camera);
     }
@@ -402,15 +432,18 @@ loadFile('shaders/utils.glsl').then((utils) => {
   let botCenter = new THREE.Vector3(0, -0.5, 0);
 
   window.addEventListener('keydown', (e) => {
-    keys[e.key.toLowerCase()] = true;
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    if (mode === 'dive' && [' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
   });
 
   window.addEventListener('keyup', (e) => {
     keys[e.key.toLowerCase()] = false;
   });
+  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
 
   function updateBotMovement() {
-    if (!botModel) return;
+    if (!botModel || mode !== 'orbit') return;
 
     let moved = false;
     const botRadius = 0.35;
@@ -461,9 +494,213 @@ loadFile('shaders/utils.glsl').then((utils) => {
   }
 
 
+  // =========================================================================
+  // DIVE MODE: first-person swimming inside the pool
+  // Pool interior: x,z in [-1, 1], floor at y = -1, water surface at y = 0
+  // =========================================================================
+  let mode = 'dive';
+  const dive = {
+    pos: new THREE.Vector3(0, -0.42, 0.86),
+    vel: new THREE.Vector3(),
+    yaw: 0,
+    pitch: -0.08,
+    wheel: 0,
+    touch: { f: 0, u: 0 },
+  };
+  const DIVE_SPEED = 0.5;          // pool units per second
+  const BOUNDS = 0.93;             // stay off the walls
+  const FLOOR = -0.93, CEILING = -0.05;  // stay underwater
+  let botAvoidRadius = 0.42;
+  const botBase = new THREE.Vector3(0, -0.5, 0);
+
+  function applyDiveCamera() {
+    camera.up.set(0, 1, 0);
+    camera.position.copy(dive.pos);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(dive.pitch, dive.yaw, 0);
+  }
+
+  // Look around: drag with mouse or one finger
+  let lookPointer = null;
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode !== 'dive') return;
+    lookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    canvas.setPointerCapture(e.pointerId);
+    canvas.classList.add('is-looking');
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (mode !== 'dive' || !lookPointer || e.pointerId !== lookPointer.id) return;
+    const k = e.pointerType === 'touch' ? 0.006 : 0.0035;
+    dive.yaw -= (e.clientX - lookPointer.x) * k;
+    dive.pitch -= (e.clientY - lookPointer.y) * k;
+    dive.pitch = Math.max(-1.35, Math.min(1.35, dive.pitch));
+    lookPointer.x = e.clientX;
+    lookPointer.y = e.clientY;
+  });
+  const endLook = (e) => {
+    if (lookPointer && e.pointerId === lookPointer.id) {
+      lookPointer = null;
+      canvas.classList.remove('is-looking');
+    }
+  };
+  canvas.addEventListener('pointerup', endLook);
+  canvas.addEventListener('pointercancel', endLook);
+
+  // Scroll wheel swims forward / back
+  canvas.addEventListener('wheel', (e) => {
+    if (mode !== 'dive') return;
+    e.preventDefault();
+    dive.wheel = Math.max(-2.5, Math.min(2.5, dive.wheel - e.deltaY * 0.004));
+  }, { passive: false });
+
+  // On-screen buttons (phones / tablets): hold to swim
+  document.querySelectorAll('[data-swim]').forEach((btn) => {
+    const [axis, dir] = btn.dataset.swim.split(':');
+    const on = (e) => { e.preventDefault(); dive.touch[axis] = Number(dir); btn.classList.add('is-pressed'); };
+    const off = () => { dive.touch[axis] = 0; btn.classList.remove('is-pressed'); };
+    btn.addEventListener('pointerdown', on);
+    btn.addEventListener('pointerup', off);
+    btn.addEventListener('pointercancel', off);
+    btn.addEventListener('pointerleave', off);
+  });
+
+  const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _want = new THREE.Vector3(), _away = new THREE.Vector3();
+
+  function updateDive(dt) {
+    const f = ((keys['w'] || keys['arrowup']) ? 1 : 0) - ((keys['s'] || keys['arrowdown']) ? 1 : 0) + dive.touch.f + dive.wheel;
+    const r = ((keys['d'] || keys['arrowright']) ? 1 : 0) - ((keys['a'] || keys['arrowleft']) ? 1 : 0);
+    const u = ((keys[' '] || keys['e']) ? 1 : 0) - ((keys['shift'] || keys['q']) ? 1 : 0) + dive.touch.u;
+    dive.wheel *= Math.exp(-dt * 3);   // scroll impulse fades out
+
+    // swim where you look
+    _fwd.set(-Math.sin(dive.yaw) * Math.cos(dive.pitch), Math.sin(dive.pitch), -Math.cos(dive.yaw) * Math.cos(dive.pitch));
+    _right.set(Math.cos(dive.yaw), 0, -Math.sin(dive.yaw));
+    _want.set(0, 0, 0).addScaledVector(_fwd, f).addScaledVector(_right, r);
+    _want.y += u;
+    if (_want.lengthSq() > 1) _want.normalize();
+    _want.multiplyScalar(DIVE_SPEED);
+
+    // water drag: ease towards the wanted velocity
+    dive.vel.lerp(_want, 1 - Math.exp(-dt * 3.5));
+    dive.pos.addScaledVector(dive.vel, dt);
+
+    // stay inside the pool and below the surface
+    dive.pos.x = Math.max(-BOUNDS, Math.min(BOUNDS, dive.pos.x));
+    dive.pos.z = Math.max(-BOUNDS, Math.min(BOUNDS, dive.pos.z));
+    dive.pos.y = Math.max(FLOOR, Math.min(CEILING, dive.pos.y));
+
+    // don't swim through the vehicle
+    if (botModel) {
+      _away.copy(dive.pos).sub(botModel.position);
+      const d = _away.length();
+      if (d < botAvoidRadius) {
+        _away.multiplyScalar(d > 1e-4 ? (botAvoidRadius - d) / d : 0);
+        dive.pos.add(_away);
+        dive.vel.multiplyScalar(0.5);
+      }
+    }
+
+    // ripples above you when you swim near the surface
+    if (dive.pos.y > -0.16 && dive.vel.lengthSq() > 0.002) {
+      waterSimulation.addDrop(renderer, dive.pos.x, dive.pos.z, 0.03, 0.006);
+    }
+
+    applyDiveCamera();
+  }
+
+  // Drifting particles (marine snow) to sell the sense of water and motion
+  const PARTICLES = window.matchMedia('(pointer: coarse)').matches ? 350 : 700;
+  const particleGeo = new THREE.BufferGeometry();
+  const particlePos = new Float32Array(PARTICLES * 3);
+  const particleSpeed = new Float32Array(PARTICLES);
+  for (let i = 0; i < PARTICLES; i++) {
+    particlePos[i * 3] = Math.random() * 1.9 - 0.95;
+    particlePos[i * 3 + 1] = -Math.random() * 0.98;
+    particlePos[i * 3 + 2] = Math.random() * 1.9 - 0.95;
+    particleSpeed[i] = 0.01 + Math.random() * 0.03;
+  }
+  particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
+  const particles = new THREE.Points(particleGeo, new THREE.PointsMaterial({
+    color: 0xcff6ff,
+    size: 0.006,
+    sizeAttenuation: true,
+    transparent: true,
+    opacity: 0.55,
+    depthWrite: false,
+  }));
+
+  function updateParticles(dt, t) {
+    for (let i = 0; i < PARTICLES; i++) {
+      let y = particlePos[i * 3 + 1] + particleSpeed[i] * dt;
+      if (y > -0.02) y = -0.98;
+      particlePos[i * 3 + 1] = y;
+      particlePos[i * 3] += Math.sin(t * 0.5 + i) * 0.0004;
+    }
+    particleGeo.attributes.position.needsUpdate = true;
+  }
+
+  // Gentle ambient ripples so the surface above is always alive
+  let rippleClock = 0;
+
+  // Mode switch: inside the pool (dive) or the original outside orbit view
+  const modeBtn = document.getElementById('modeToggle');
+  function setMode(next) {
+    mode = next;
+    document.body.dataset.mode = mode;
+    if (mode === 'dive') {
+      controls.enabled = false;
+      applyDiveCamera();
+    } else {
+      controls.enabled = true;
+      camera.up.set(0, 1, 0);
+      camera.position.set(2.2, 2.5, 2.2);
+      controls.target.set(0, 0, 0);
+      camera.lookAt(0, 0.2, 0);
+    }
+    if (modeBtn) {
+      modeBtn.textContent = mode === 'dive' ? 'Outside view' : 'Dive in';
+      modeBtn.setAttribute('aria-pressed', mode === 'dive' ? 'false' : 'true');
+    }
+  }
+  if (modeBtn) modeBtn.addEventListener('click', () => setMode(mode === 'dive' ? 'orbit' : 'dive'));
+  setMode(new URLSearchParams(window.location.search).get('view') === 'outside' ? 'orbit' : 'dive');
+
+  // Resize
+  window.addEventListener('resize', () => {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    renderer.setSize(width, height);
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
+    controls.handleResize();
+  });
+
   // Main rendering loop
+  let lastTime = performance.now();
   function animate() {
-    updateBotMovement();  // Handle keyboard controls
+    const now = performance.now();
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+    const t = now / 1000;
+
+    if (mode === 'dive') updateDive(dt);
+    updateBotMovement();  // orbit mode: WASD steers the vehicle
+    if (mode === 'dive') updateParticles(dt, t);
+
+    rippleClock += dt;
+    if (rippleClock > 0.25) {
+      rippleClock = 0;
+      waterSimulation.addDrop(renderer, Math.random() * 2 - 1, Math.random() * 2 - 1, 0.02, (Math.random() < 0.5 ? 1 : -1) * 0.006);
+    }
+
+    // the vehicle hovers in the water
+    if (botModel && mode === 'dive') {
+      botModel.position.set(botBase.x, botBase.y + Math.sin(t * 0.8) * 0.012, botBase.z);
+    }
+
+    const underwaterView = camera.position.y < 0;
+    const fog = underwaterView ? FOG_DENSITY : 0;
+
     waterSimulation.stepSimulation(renderer);
     waterSimulation.updateNormals(renderer);
 
@@ -476,34 +713,34 @@ loadFile('shaders/utils.glsl').then((utils) => {
     // debug.draw(renderer, causticsTexture);
 
     renderer.setRenderTarget(null);
-    renderer.setClearColor(bgcolor, 1);
+    renderer.setClearColor(underwaterView ? fogColor : bgcolor, 1);
     renderer.clear();
 
     // Render pool first
-    pool.draw(renderer, waterTexture, causticsTexture);
+    pool.draw(renderer, waterTexture, causticsTexture, fog);
 
     // Disable depth write for water so bot shows through from above
     renderer.getContext().depthMask(false);
-    water.draw(renderer, waterTexture, causticsTexture);
+    water.draw(renderer, waterTexture, causticsTexture, fog);
     renderer.getContext().depthMask(true);
 
     // Render bot model last with caustics
-    if (botModel && botScene) {
-      botModel.traverse((child) => {
-        if (child.isMesh && child.material.uniforms && child.material.uniforms.causticTex) {
-          child.material.uniforms.causticTex.value = causticsTexture;
-        }
+    particles.visible = mode === 'dive';
+    if (botScene) {
+      botShaderMaterials.forEach((m) => {
+        m.uniforms.causticTex.value = causticsTexture;
+        m.uniforms.fogDensity.value = fog;
       });
       renderer.render(botScene, camera);
     }
 
-
-    controls.update();
+    if (mode === 'orbit') controls.update();
 
     window.requestAnimationFrame(animate);
   }
 
   function onMouseMove(event) {
+    if (mode !== 'orbit') return;
     const rect = canvas.getBoundingClientRect();
 
     mouse.x = (event.clientX - rect.left) * 2 / width - 1;
@@ -537,6 +774,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
 
   // Create a scene for the bot model with proper lighting
   const botScene = new THREE.Scene();
+  botScene.add(particles);
+  const botShaderMaterials = [];
   const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
   botScene.add(ambientLight);
   const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
@@ -594,6 +833,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
             hasNormalMap: { value: hasNormalMap },
             hasRoughnessMap: { value: hasRoughnessMap },
             hasMetalnessMap: { value: hasMetalnessMap },
+            fogDensity: { value: 0 },
+            fogColor: { value: fogColor },
             // Fallback color values
             baseColor: { value: (originalMaterial && originalMaterial.color) ? originalMaterial.color : new THREE.Color(0.8, 0.8, 0.8) },
             metalness: { value: (originalMaterial && originalMaterial.metalness !== undefined) ? originalMaterial.metalness : 0.7 },
@@ -628,6 +869,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
             uniform vec3 baseColor;
             uniform float metalness;
             uniform float roughness;
+            uniform float fogDensity;
+            uniform vec3 fogColor;
             
             varying vec3 vNormal;
             varying vec3 vPosition;
@@ -671,13 +914,26 @@ loadFile('shaders/utils.glsl').then((utils) => {
               vec3 reflectDir = reflect(-lightDir, normal);
               float spec = pow(max(dot(viewDir, reflectDir), 0.0), mix(8.0, 64.0, 1.0 - rough));
               color += vec3(spec) * metallic * 0.5;
-              
+
+              // Underwater: caustic light dancing on the vehicle, then haze with distance
+              if (fogDensity > 0.0 && vWorldPosition.y < 0.0) {
+                vec3 refracted = -refract(-lightDir, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
+                vec2 cuv = 0.75 * (vWorldPosition.xz - vWorldPosition.y * refracted.xz / refracted.y) * 0.5 + 0.5;
+                vec4 caustic = texture2D(causticTex, cuv);
+                float up = max(0.0, dot(normal, refracted));
+                color *= vec3(0.55, 0.9, 1.0);
+                color += albedo * up * caustic.r * caustic.g * 1.6;
+                float d = length(cameraPosition - vWorldPosition);
+                color = mix(color, fogColor, 1.0 - exp(-d * fogDensity));
+              }
+
               gl_FragColor = vec4(color, 1.0);
             }
           `,
         });
 
         child.material.needsUpdate = true;
+        botShaderMaterials.push(child.material);
       }
     });
 
@@ -701,15 +957,18 @@ loadFile('shaders/utils.glsl').then((utils) => {
     botModel.position.y -= center.y + 0.5;
     botModel.position.z -= center.z;
     botCenter.copy(botModel.position);
+    botBase.copy(botModel.position);
+    botAvoidRadius = Math.max(0.3, (maxDim * scale) * 0.62);
 
     botScene.add(botModel);
+    loadUI.done();
 
     console.log('✓ ' + modelName + ' positioned cleanly in 3D pool');
   }, (progress) => {
-    const percent = progress.total > 0 ? (progress.loaded / progress.total * 100).toFixed(1) : '...';
-    console.log('Loading ' + modelName + ':', percent + '%');
+    loadUI.progress(progress.loaded, progress.total);
   }, (error) => {
     console.error('Error loading ' + modelName + ':', error);
+    loadUI.fail();
   });
 
   // Make nebula draggable with mouse
@@ -717,7 +976,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
   let previousMousePosition = { x: 0, y: 0 };
 
   canvas.addEventListener('mousedown', (event) => {
-    if (!botModel) return;
+    if (!botModel || mode !== 'orbit') return;
     const rect = canvas.getBoundingClientRect();
     mouse.x = (event.clientX - rect.left) * 2 / width - 1;
     mouse.y = - (event.clientY - rect.top) * 2 / height + 1;
