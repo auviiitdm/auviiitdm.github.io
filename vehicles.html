@@ -6,18 +6,17 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <title>AUV IIITDM - Vehicles</title>
+    <meta name="description" content="The underwater vehicles built by AUV Society IIITDM Kancheepuram, from AUV V1.0 to Moses, with specs and 3D models.">
     <link rel="icon" type="image/png" sizes="48x48" href="Assets/opt/misc/favicon-48.png">
     <link rel="apple-touch-icon" href="Assets/opt/misc/apple-touch-icon.png">
-    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
-        integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=39">
+    <link rel="stylesheet" href="style.css?v=40">
 </head>
 
 <body>
-    <div class="hero" style="min-height: 100vh;">
+    <div class="hero">
         <div class="background container-fluid">
             <div class="unicorn-embed" id="vehiclesWaterEffect"></div>
         </div>
@@ -44,520 +43,202 @@
                 </div>
             </nav>
 
-            <div class="page-section">
-                <div class="page-container">
-                    <h1 class="section-title">Vehicles & Submersibles</h1>
-
-                    <!-- Tabs -->
-                    <div class="tab-nav">
-                        <button class="tab-btn active" onclick="openVehicle(event, 'moses')">Moses (3D)</button>
-                        <button class="tab-btn" onclick="openVehicle(event, 'nebula')">Nebula (3D)</button>
-                        <button class="tab-btn" onclick="openVehicle(event, 'marco')">Marco (3D)</button>
-                        <button class="tab-btn" onclick="openVehicle(event, 'marty')">AUV Marty</button>
-                        <button class="tab-btn" onclick="openVehicle(event, 'auv3')">AUV V3.0 (Nemo)</button>
-                        <button class="tab-btn" onclick="openVehicle(event, 'auv2')">AUV V2.0</button>
-                        <button class="tab-btn" onclick="openVehicle(event, 'auv1')">AUV V1.0</button>
+            <main class="vh-page">
+                <header class="vh-header">
+                    <h1 class="vh-heading">Vehicles</h1>
+                    <div class="vh-tabs" role="tablist" aria-label="Choose a vehicle">
+                        <button type="button" role="tab" class="vh-tab is-active" id="tab-moses" aria-controls="panel-moses" aria-selected="true" tabindex="0" data-vehicle="moses">Moses</button>
+                        <button type="button" role="tab" class="vh-tab" id="tab-nebula" aria-controls="panel-nebula" aria-selected="false" tabindex="-1" data-vehicle="nebula">Nebula</button>
+                        <button type="button" role="tab" class="vh-tab" id="tab-marco" aria-controls="panel-marco" aria-selected="false" tabindex="-1" data-vehicle="marco">Marco</button>
+                        <button type="button" role="tab" class="vh-tab" id="tab-marty" aria-controls="panel-marty" aria-selected="false" tabindex="-1" data-vehicle="marty">Marty</button>
+                        <button type="button" role="tab" class="vh-tab" id="tab-auv3" aria-controls="panel-auv3" aria-selected="false" tabindex="-1" data-vehicle="auv3">V3.0 Nemo</button>
+                        <button type="button" role="tab" class="vh-tab" id="tab-auv2" aria-controls="panel-auv2" aria-selected="false" tabindex="-1" data-vehicle="auv2">V2.0</button>
+                        <button type="button" role="tab" class="vh-tab" id="tab-auv1" aria-controls="panel-auv1" aria-selected="false" tabindex="-1" data-vehicle="auv1">V1.0</button>
                     </div>
+                </header>
 
-                        <!-- Moses Content -->
-                        <div id="moses" class="tab-content active">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card"
-                                        style="background: rgba(0,200,255,0.05); border: 1px solid rgba(0,200,255,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center; min-height: 400px;">
-                                        <div style="text-align: center; color: rgba(255,255,255,0.5);">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"
-                                                fill="#00c8ff" viewBox="0 0 16 16"
-                                                style="opacity:0.5; margin-bottom: 15px;">
-                                                <path
-                                                    d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
-                                                <path
-                                                    d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z" />
-                                            </svg>
-                                            <p style="color: #00c8ff; font-size: 1.1rem;">View Moses in 3D</p>
-                                            <a href="webgl-water/?model=moses"
-                                                class="btn-primary mt-2">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                                    <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                                                    <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z"/>
-                                                </svg>
-                                                Launch 3D Viewer
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV Moses</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>Achievements:</strong> Runner Up IITM 2026.</p>
-                                        <p class="card-text"><strong>Magnetic Kill Switch:</strong> Development complete
-                                            — integrated into Moses for safe power cutoff during operation.</p>
-                                        <p class="card-text"><strong>Advanced Control:</strong> ADRC controller
-                                            implementation replacing traditional PID.</p>
-                                        <p class="card-text"><strong>Acoustic Localisation:</strong> Equipped with
-                                            hydrophones for underwater acoustic positioning.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>-</td>
-                                            </tr>
-                                        </table>
-
-                                        <a href="webgl-water/?model=moses"
-                                            class="btn-primary mt-3">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                                <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                                                <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z"/>
-                                            </svg>
-                                            View in 3D
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Nebula Content -->
-                        <div id="nebula" class="tab-content">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card p-0 overflow-hidden border border-info rounded"
-                                        style="position: relative; min-height: 400px;">
-
-                                        <!-- Nebula Slider for v1, v2, ROV -->
-                                        <div id="nebulaCarousel" class="carousel slide h-100" data-bs-ride="carousel">
-                                            <div class="carousel-indicators">
-                                                <button type="button" data-bs-target="#nebulaCarousel"
-                                                    data-bs-slide-to="0" class="active" aria-current="true"
-                                                    aria-label="Slide 1"></button>
-                                                <button type="button" data-bs-target="#nebulaCarousel"
-                                                    data-bs-slide-to="1" aria-label="Slide 2"></button>
-                                                <button type="button" data-bs-target="#nebulaCarousel"
-                                                    data-bs-slide-to="2" aria-label="Slide 3"></button>
-                                            </div>
-                                            <div class="carousel-inner h-100">
-                                                <div class="carousel-item active h-100">
-                                                    <img src="Assets/opt/vehicles/nebula-800.webp" srcset="Assets/opt/vehicles/nebula-800.webp 800w" sizes="(max-width: 991px) 100vw, 50vw" width="1224" height="1152" decoding="async" class="d-block w-100 h-100"
-                                                        style="object-fit: cover;" alt="Nebula v1" loading="lazy">
-                                                    <div class="carousel-caption d-none d-md-block"
-                                                        style="background: rgba(0,0,0,0.6); border-radius: 10px; bottom: 20px;">
-                                                        <h5>Nebula v1</h5>
-                                                    </div>
-                                                </div>
-                                                <div class="carousel-item h-100">
-                                                    <div class="d-flex align-items-center justify-content-center h-100"
-                                                        style="background: rgba(0,200,255,0.1); min-height: 400px;">
-                                                        <span style="color: #00c8ff; font-size: 1.5rem;">Nebula v2
-                                                            Platform</span>
-                                                    </div>
-                                                    <div class="carousel-caption d-none d-md-block"
-                                                        style="background: rgba(0,0,0,0.6); border-radius: 10px; bottom: 20px;">
-                                                        <h5>Nebula v2</h5>
-                                                    </div>
-                                                </div>
-                                                <div class="carousel-item h-100">
-                                                    <div class="d-flex align-items-center justify-content-center h-100"
-                                                        style="background: rgba(0,200,255,0.1); min-height: 400px;">
-                                                        <span style="color: #00c8ff; font-size: 1.5rem;">Nebula ROV
-                                                            Adaptation</span>
-                                                    </div>
-                                                    <div class="carousel-caption d-none d-md-block"
-                                                        style="background: rgba(0,0,0,0.6); border-radius: 10px; bottom: 20px;">
-                                                        <h5>Nebula ROV</h5>
-                                                    </div>
-                                                </div>
-                                            </div>
-                                            <button class="carousel-control-prev" type="button"
-                                                data-bs-target="#nebulaCarousel" data-bs-slide="prev">
-                                                <span class="carousel-control-prev-icon" aria-hidden="true"></span>
-                                                <span class="visually-hidden">Previous</span>
-                                            </button>
-                                            <button class="carousel-control-next" type="button"
-                                                data-bs-target="#nebulaCarousel" data-bs-slide="next">
-                                                <span class="carousel-control-next-icon" aria-hidden="true"></span>
-                                                <span class="visually-hidden">Next</span>
-                                            </button>
-                                        </div>
-
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV Nebula</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>Achievements:</strong> Runner Up IITM 2025, 3rd
-                                            AMUROVc, Won IITM 2026.</p>
-                                        <p class="card-text"><strong>Evolution:</strong> Nebula exists in multiple
-                                            iterations: v1, v2, and an ROV setup.</p>
-                                        <p class="card-text"><strong>Next Generation:</strong> Modular architecture
-                                            engineered for rapid reconfiguration and enhanced hydrodynamics.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>6</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>-</td>
-                                            </tr>
-                                        </table>
-
-                                        <a href="webgl-water/?model=nebula"
-                                            class="btn-primary mt-3">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                                <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                                                <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z"/>
-                                            </svg>
-                                            View in 3D
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Marco Content -->
-                        <div id="marco" class="tab-content">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card"
-                                        style="background: rgba(0,200,255,0.05); border: 1px solid rgba(0,200,255,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center; min-height: 400px;">
-                                        <div style="text-align: center; color: rgba(255,255,255,0.5);">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"
-                                                fill="#00c8ff" viewBox="0 0 16 16"
-                                                style="opacity:0.5; margin-bottom: 15px;">
-                                                <path
-                                                    d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z" />
-                                                <path
-                                                    d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z" />
-                                            </svg>
-                                            <p style="color: #00c8ff; font-size: 1.1rem;">View Marco in 3D</p>
-                                            <a href="webgl-water/?model=marco"
-                                                class="btn-primary mt-2">
-                                                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                                    <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                                                    <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z"/>
-                                                </svg>
-                                                Launch 3D Viewer
-                                            </a>
-                                        </div>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV Marco (2025)</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>Achievements:</strong> Won IITB, Came 5th in SAUVC
-                                            (2nd in India).</p>
-                                        <p class="card-text"><strong>Competition Ready:</strong> Proven track record in
-                                            high-level national and international aquatic robotic events.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>-</td>
-                                            </tr>
-                                        </table>
-
-                                        <a href="webgl-water/?model=marco"
-                                            class="btn-primary mt-3">
-                                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-                                                <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14zm0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16z"/>
-                                                <path d="M6.271 5.055a.5.5 0 0 1 .52.038l3.5 2.5a.5.5 0 0 1 0 .814l-3.5 2.5A.5.5 0 0 1 6 10.5v-5a.5.5 0 0 1 .271-.445z"/>
-                                            </svg>
-                                            View in 3D
-                                        </a>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- Marty Content -->
-                        <div id="marty" class="tab-content">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card"
-                                        style="background: rgba(0,200,255,0.05); border: 1px solid rgba(0,200,255,0.2); border-radius: 10px; display: flex; align-items: center; justify-content: center; min-height: 400px;">
-                                        <span style="color: rgba(255,255,255,0.3); font-size: 1.5rem;">AUV Marty
-                                            (2024)</span>
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV Marty (2024)</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>Timeline:</strong> Designed and developed in 2024
-                                            as part of the core vehicle evolution process.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>-</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>-</td>
-                                            </tr>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- AUV V3.0 Content -->
-                        <div id="auv3" class="tab-content">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card">
-                                        <img src="Assets/opt/vehicles/auvv3-1400.webp" srcset="Assets/opt/vehicles/auvv3-800.webp 800w, Assets/opt/vehicles/auvv3-1400.webp 1400w" sizes="(max-width: 991px) 100vw, 50vw" width="1600" height="900" decoding="async" alt="AUV V3.0 Nemo"
-                                            class="img-fluid rounded border border-info"
-                                            style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV V3.0 (Nemo)</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>Aesthetics:</strong> Distinctive Orange Coloured
-                                            body design.</p>
-                                        <p class="card-text"><strong>Advanced Design:</strong> Two hulls design (6" & 4"
-                                            acrylic).</p>
-                                        <p class="card-text"><strong>Enhanced Control:</strong> 5 DOFs (Heave, Surge,
-                                            Sway, Yaw, Roll) with vectored thruster configuration.</p>
-                                        <p class="card-text"><strong>Advanced Vision:</strong> Oak-D-series-3 camera for
-                                            3D vision and path planning.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>49.2 x 45.4 x 40 cm</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>11 kg</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>5</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>4 x T100, 2 x T200</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>Orin Nano, STM32</td>
-                                            </tr>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- AUV V2.0 Content -->
-                        <div id="auv2" class="tab-content">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card">
-                                        <img src="Assets/opt/vehicles/auvv2-800.webp" srcset="Assets/opt/vehicles/auvv2-800.webp 800w" sizes="(max-width: 991px) 100vw, 50vw" width="1040" height="780" decoding="async" alt="AUV V2.0"
-                                            class="img-fluid rounded border border-info"
-                                            style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV V2.0</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>Robust Construction:</strong> Aluminium profile
-                                            extrusions.</p>
-                                        <p class="card-text"><strong>Acoustic Innovation:</strong> Custom hydrophone
-                                            array (passive sonar).</p>
-                                        <p class="card-text"><strong>Computer Vision:</strong> YOLOv3 with ROS for
-                                            object detection.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>53 x 73 x 35.5 cm</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>22 kg</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>5</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>4 x T100, 2 x T200</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>Jetson Nano, RPi 3, Arduino Mega</td>
-                                            </tr>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <!-- AUV V1.0 Content -->
-                        <div id="auv1" class="tab-content">
-                            <div class="row align-items-stretch">
-                                <div class="col-lg-6 mb-4 mb-lg-0">
-                                    <div class="h-full-card">
-                                        <img src="Assets/opt/vehicles/auvv1-765.webp" srcset="Assets/opt/vehicles/auvv1-765.webp 765w" sizes="(max-width: 991px) 100vw, 50vw" width="765" height="671" decoding="async" alt="AUV V1.0"
-                                            class="img-fluid rounded border border-info"
-                                            style="width: 100%; height: 100%; object-fit: cover;" loading="lazy">
-                                    </div>
-                                </div>
-                                <div class="col-lg-6">
-                                    <div class="card-custom">
-                                        <h3 class="card-title">AUV V1.0</h3>
-                                        <h4 class="card-subtitle mb-4">Features</h4>
-                                        <p class="card-text"><strong>First Generation:</strong> Robust and practical
-                                            architecture.</p>
-                                        <p class="card-text"><strong>4 DOF Control:</strong> Heave, Surge, Pitch, Yaw.
-                                        </p>
-                                        <p class="card-text"><strong>Dual Processing:</strong> RPi 3 + Arduino Mega.</p>
-
-                                        <h4 class="card-subtitle mt-4 mb-3">Specifications</h4>
-                                        <table class="specs-table">
-                                            <tr>
-                                                <th>Dimensions</th>
-                                                <td>80 x 55 x 40 cm</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Weight</th>
-                                                <td>20 kg</td>
-                                            </tr>
-                                            <tr>
-                                                <th>DOFs</th>
-                                                <td>4</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Thrusters</th>
-                                                <td>4 x T100</td>
-                                            </tr>
-                                            <tr>
-                                                <th>Processor</th>
-                                                <td>RPi 3, Arduino Mega</td>
-                                            </tr>
-                                        </table>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
+                <section class="vh-panel" role="tabpanel" id="panel-moses" aria-labelledby="tab-moses">
+                    <div class="vh-media">
+                            <a class="vh-3d-card" href="webgl-water/?model=moses">
+                                <span class="vh-3d-icon"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg></span>
+                                <span class="vh-3d-title">Explore Moses in 3D</span>
+                                <span class="vh-3d-note">Interactive model &middot; large download, best on desktop</span>
+                            </a>
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2026</span><span class="vh-pill">Runner-up, IIT Madras 2026</span></div>
+                        <h2 class="vh-name">AUV Moses</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Kill switch</dt><dd>Magnetic kill switch integrated for a safe power cutoff during operation.</dd></div>
+                                <div class="vh-row"><dt>Control</dt><dd>ADRC controller replacing traditional PID.</dd></div>
+                                <div class="vh-row"><dt>Acoustics</dt><dd>Hydrophones for underwater acoustic positioning.</dd></div>
+                        </dl>
+                            <a href="webgl-water/?model=moses" class="btn-primary vh-cta"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg> View in 3D</a>
                     </div>
                 </section>
-
-                
-                <script>
-                    function openVehicle(evt, vehicleName) {
-                        var i, tabcontent, tablinks;
-                        tabcontent = document.getElementsByClassName("tab-content");
-                        for (i = 0; i < tabcontent.length; i++) {
-                            tabcontent[i].classList.remove("active");
-                        }
-                        tablinks = document.getElementsByClassName("tab-btn");
-                        for (i = 0; i < tablinks.length; i++) {
-                            tablinks[i].classList.remove("active");
-                        }
-                        document.getElementById(vehicleName).classList.add("active");
-                        // If called from script without event, evt might be null
-                        if (evt) evt.currentTarget.classList.add("active");
-                        else {
-                            // Find button with onclick containing vehicleName
-                            // This is tricky. Simpler: add IDs to buttons.
-                            // Or just loop buttons.
-                            const btns = document.getElementsByClassName("tab-btn");
-                            for (let btn of btns) {
-                                if (btn.onclick.toString().includes(vehicleName)) {
-                                    btn.classList.add("active");
-                                }
-                            }
-                        }
-                    }
-
-                    window.onload = function () {
-                        const urlParams = new URLSearchParams(window.location.search);
-                        const vehicle = urlParams.get('vehicle');
-                        if (vehicle) {
-                            openVehicle(null, vehicle);
-                        }
-                    };
-                </script>
-            </div>
+                <section class="vh-panel" role="tabpanel" id="panel-nebula" aria-labelledby="tab-nebula" hidden>
+                    <div class="vh-media">
+                            <img src="Assets/opt/vehicles/nebula-1224.webp" srcset="Assets/opt/vehicles/nebula-800.webp 800w, Assets/opt/vehicles/nebula-1224.webp 1224w" sizes="(max-width: 999px) 100vw, 50vw" width="1224" height="1152" alt="AUV Nebula" loading="lazy" decoding="async">
+                            <a class="vh-3d-chip" href="webgl-water/?model=nebula"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg> View in 3D</a>
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2025</span><span class="vh-pill">Winner, IIT Madras 2026</span><span class="vh-pill">Runner-up, IIT Madras 2025</span><span class="vh-pill">3rd, AMUROVc</span></div>
+                        <h2 class="vh-name">AUV Nebula</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Evolution</dt><dd>Built in several iterations: v1, v2 and an ROV setup.</dd></div>
+                                <div class="vh-row"><dt>Design</dt><dd>Modular architecture engineered for rapid reconfiguration and better hydrodynamics.</dd></div>
+                        </dl>
+                            <h3 class="vh-block-title">Specifications</h3>
+                            <dl class="vh-rows vh-rows--specs">
+                                <div class="vh-row"><dt>DOFs</dt><dd>6</dd></div>
+                            </dl>
+                            <a href="webgl-water/?model=nebula" class="btn-primary vh-cta"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg> View in 3D</a>
+                    </div>
+                </section>
+                <section class="vh-panel" role="tabpanel" id="panel-marco" aria-labelledby="tab-marco" hidden>
+                    <div class="vh-media">
+                            <a class="vh-3d-card" href="webgl-water/?model=marco">
+                                <span class="vh-3d-icon"><svg aria-hidden="true" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg></span>
+                                <span class="vh-3d-title">Explore Marco in 3D</span>
+                                <span class="vh-3d-note">Interactive model &middot; large download, best on desktop</span>
+                            </a>
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2025</span><span class="vh-pill">Winner, IIT Bombay</span><span class="vh-pill">5th at SAUVC 2025 (2nd in India)</span></div>
+                        <h2 class="vh-name">AUV Marco</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Record</dt><dd>Proven at high-level national and international underwater robotics events.</dd></div>
+                        </dl>
+                            <a href="webgl-water/?model=marco" class="btn-primary vh-cta"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l9 5v10l-9 5-9-5V7z"/><path d="M12 22V12M21 7l-9 5-9-5"/></svg> View in 3D</a>
+                    </div>
+                </section>
+                <section class="vh-panel" role="tabpanel" id="panel-marty" aria-labelledby="tab-marty" hidden>
+                    <div class="vh-media">
+                            <div class="vh-placeholder">
+                                <span class="vh-placeholder-name">Marty</span>
+                                <span class="vh-3d-note">Photos coming soon</span>
+                            </div>
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2024</span><span class="vh-pill">SAUVC 2024, qualified for the onsite round</span></div>
+                        <h2 class="vh-name">AUV Marty</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Timeline</dt><dd>Designed and built in 2024 as part of our core vehicle evolution.</dd></div>
+                        </dl>
+                    </div>
+                </section>
+                <section class="vh-panel" role="tabpanel" id="panel-auv3" aria-labelledby="tab-auv3" hidden>
+                    <div class="vh-media">
+                            <img src="Assets/opt/vehicles/auvv3-1400.webp" srcset="Assets/opt/vehicles/auvv3-800.webp 800w, Assets/opt/vehicles/auvv3-1400.webp 1400w" sizes="(max-width: 999px) 100vw, 50vw" width="1600" height="900" alt="AUV V3.0 Nemo" loading="lazy" decoding="async">
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2022</span><span class="vh-pill">SAUVC 2022, top 30</span></div>
+                        <h2 class="vh-name">AUV V3.0 (Nemo)</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Body</dt><dd>Distinctive orange body design.</dd></div>
+                                <div class="vh-row"><dt>Hulls</dt><dd>Two-hull design: 6" and 4" acrylic.</dd></div>
+                                <div class="vh-row"><dt>Control</dt><dd>5 DOF (heave, surge, sway, yaw, roll) with a vectored thruster layout.</dd></div>
+                                <div class="vh-row"><dt>Vision</dt><dd>OAK-D series 3 camera for 3D vision and path planning.</dd></div>
+                        </dl>
+                            <h3 class="vh-block-title">Specifications</h3>
+                            <dl class="vh-rows vh-rows--specs">
+                                <div class="vh-row"><dt>Dimensions</dt><dd>49.2 &times; 45.4 &times; 40 cm</dd></div>
+                                <div class="vh-row"><dt>Weight</dt><dd>11 kg</dd></div>
+                                <div class="vh-row"><dt>DOFs</dt><dd>5</dd></div>
+                                <div class="vh-row"><dt>Thrusters</dt><dd>4 &times; T100, 2 &times; T200</dd></div>
+                                <div class="vh-row"><dt>Processor</dt><dd>Orin Nano, STM32</dd></div>
+                            </dl>
+                    </div>
+                </section>
+                <section class="vh-panel" role="tabpanel" id="panel-auv2" aria-labelledby="tab-auv2" hidden>
+                    <div class="vh-media">
+                            <img src="Assets/opt/vehicles/auvv2-1040.webp" srcset="Assets/opt/vehicles/auvv2-800.webp 800w, Assets/opt/vehicles/auvv2-1040.webp 1040w" sizes="(max-width: 999px) 100vw, 50vw" width="1040" height="780" alt="AUV V2.0 in the pool" loading="lazy" decoding="async">
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2020</span><span class="vh-pill">SAUVC 2020</span></div>
+                        <h2 class="vh-name">AUV V2.0</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Frame</dt><dd>Aluminium profile extrusions.</dd></div>
+                                <div class="vh-row"><dt>Acoustics</dt><dd>Custom hydrophone array (passive sonar).</dd></div>
+                                <div class="vh-row"><dt>Vision</dt><dd>YOLOv3 with ROS for object detection.</dd></div>
+                        </dl>
+                            <h3 class="vh-block-title">Specifications</h3>
+                            <dl class="vh-rows vh-rows--specs">
+                                <div class="vh-row"><dt>Dimensions</dt><dd>53 &times; 73 &times; 35.5 cm</dd></div>
+                                <div class="vh-row"><dt>Weight</dt><dd>22 kg</dd></div>
+                                <div class="vh-row"><dt>DOFs</dt><dd>5</dd></div>
+                                <div class="vh-row"><dt>Thrusters</dt><dd>4 &times; T100, 2 &times; T200</dd></div>
+                                <div class="vh-row"><dt>Processor</dt><dd>Jetson Nano, RPi 3, Arduino Mega</dd></div>
+                            </dl>
+                    </div>
+                </section>
+                <section class="vh-panel" role="tabpanel" id="panel-auv1" aria-labelledby="tab-auv1" hidden>
+                    <div class="vh-media">
+                            <img src="Assets/opt/vehicles/auvv1-765.webp" srcset="Assets/opt/vehicles/auvv1-765.webp 765w" sizes="(max-width: 999px) 100vw, 50vw" width="765" height="671" alt="AUV V1.0" loading="lazy" decoding="async">
+                    </div>
+                    <div class="vh-info">
+                        <div class="vh-pills"><span class="vh-pill vh-pill--year">2019</span><span class="vh-pill">SAUVC 2019, 17th place</span></div>
+                        <h2 class="vh-name">AUV V1.0</h2>
+                        <h3 class="vh-block-title">Features</h3>
+                        <dl class="vh-rows">
+                                <div class="vh-row"><dt>Generation</dt><dd>Our first vehicle: a robust, practical architecture.</dd></div>
+                                <div class="vh-row"><dt>Control</dt><dd>4 DOF: heave, surge, pitch, yaw.</dd></div>
+                                <div class="vh-row"><dt>Compute</dt><dd>Dual processing with an RPi 3 and an Arduino Mega.</dd></div>
+                        </dl>
+                            <h3 class="vh-block-title">Specifications</h3>
+                            <dl class="vh-rows vh-rows--specs">
+                                <div class="vh-row"><dt>Dimensions</dt><dd>80 &times; 55 &times; 40 cm</dd></div>
+                                <div class="vh-row"><dt>Weight</dt><dd>20 kg</dd></div>
+                                <div class="vh-row"><dt>DOFs</dt><dd>4</dd></div>
+                                <div class="vh-row"><dt>Thrusters</dt><dd>4 &times; T100</dd></div>
+                                <div class="vh-row"><dt>Processor</dt><dd>RPi 3, Arduino Mega</dd></div>
+                            </dl>
+                    </div>
+                </section>
+            </main>
         </div>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
     <script src="script.js?v=32"></script>
+    <script>
+        (function () {
+            const tabs = [...document.querySelectorAll('.vh-tab')];
+            const select = (tab, focus) => {
+                tabs.forEach(t => {
+                    const on = t === tab;
+                    t.classList.toggle('is-active', on);
+                    t.setAttribute('aria-selected', on);
+                    t.tabIndex = on ? 0 : -1;
+                    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+                });
+                if (focus) tab.focus();
+                tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+                history.replaceState(null, '', '?vehicle=' + tab.dataset.vehicle);
+            };
+            tabs.forEach((t, i) => {
+                t.addEventListener('click', () => select(t));
+                t.addEventListener('keydown', (e) => {
+                    const k = e.key;
+                    let j = null;
+                    if (k === 'ArrowRight') j = (i + 1) % tabs.length;
+                    if (k === 'ArrowLeft') j = (i - 1 + tabs.length) % tabs.length;
+                    if (k === 'Home') j = 0;
+                    if (k === 'End') j = tabs.length - 1;
+                    if (j !== null) { e.preventDefault(); select(tabs[j], true); }
+                });
+            });
+            // Deep link: vehicles.html?vehicle=marco
+            const wanted = new URLSearchParams(location.search).get('vehicle');
+            const start = tabs.find(t => t.dataset.vehicle === wanted);
+            if (start) select(start);
+        })();
+    </script>
 </body>
 
 </html>
