@@ -5,11 +5,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AUV IIITDM - About Us</title>
+    <meta name="description" content="About the AUV Society at IIITDM Kancheepuram: who we are and what we are building.">
     <link rel="icon" type="image/png" href="auv logo.png">
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet"
         integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="style.css?v=35">
+    <link rel="stylesheet" href="style.css?v=36">
 </head>
 
 <body>
@@ -39,66 +40,58 @@
                     <a href="contact.html" class="nav-hover-btn">Contact</a>
                 </div>
             </nav>
+            <main class="ab-page">
+                <section class="ab-intro" aria-labelledby="aboutHeading">
+                    <div class="ab-intro-text">
+                        <p class="ab-eyebrow">AUV Society &middot; IIITDM Kancheepuram</p>
+                        <h1 class="ab-title" id="aboutHeading">About us</h1>
+                        <p class="ab-lede">We are a team of interdisciplinary undergraduate engineers building autonomous underwater vehicles for premier international robotics competitions.</p>
+                        <p>Our team brings together mechanical engineering, embedded electronics and autonomous software, turning theory into vehicles that navigate and operate underwater entirely on their own.</p>
+                        <p>We work on subsea tasks including acoustic localisation, object detection, obstacle navigation and robotic-arm manipulation in changing underwater conditions, and give members hands-on experience in computer vision, deep learning, control and rapid prototyping, representing India at national and global events like SAUVC in Singapore.</p>
+                    </div>
+                    <figure class="ab-photo">
+                        <img src="AUV team post/Team photo.jpeg" alt="The AUV Society IIITDM team" width="1600" height="898">
+                        <figcaption>Who we are</figcaption>
+                    </figure>
+                </section>
 
-            <div class="about-page-wrapper">
-                <div class="about-top-grid">
-                    <!-- Left: Text -->
-                    <div>
-                        <h1 class="section-title text-start mb-4">About Us</h1>
-                        <p style="font-size: clamp(1rem, 2vw, 1.15rem); color: white; line-height: 1.8; margin-bottom: 20px;">
-                            <strong>AUV SOCIETY IIITDM</strong> — We are a team of interdisciplinary undergraduate
-                            engineers dedicated to building autonomous underwater vehicles for premier international robotics
-                            competitions. Our team integrates mechanical engineering, advanced embedded electronics, and autonomous software. We aim to synthesize theoretical knowledge with real-world engineering to fabricate underwater vehicles that traverse the ocean depths and operate fully autonomously.
-                        </p>
-                        <p style="font-size: clamp(0.95rem, 1.8vw, 1.08rem); color: rgba(255, 255, 255, 0.88); line-height: 1.7; margin-bottom: 20px;">
-                            The club's objective is to foster innovation and pioneering research in underwater robotics. We develop autonomous systems capable of complex subsea tasks including acoustic localization, object detection, obstacle navigation, and robotic arm manipulation in variable underwater conditions.
-                        </p>
-                        <p style="font-size: clamp(0.95rem, 1.8vw, 1.08rem); color: rgba(255, 255, 255, 0.88); line-height: 1.7;">
-                            AUV IIITDM provides hands-on exposure in computer vision, deep learning, control algorithms, and rapid prototyping, representing India with distinction in national and global arenas like SAUVC (Singapore).
-                        </p>
-                    </div>
+                <ul class="ab-stats" aria-label="At a glance">
+                    <li class="ab-stat"><span class="ab-stat-value">2018</span><span class="ab-stat-label">Founded</span></li>
+                    <li class="ab-stat"><span class="ab-stat-value">7</span><span class="ab-stat-label">Vehicles built</span></li>
+                    <li class="ab-stat"><span class="ab-stat-value">5th / 41</span><span class="ab-stat-label">SAUVC 2025, our best yet</span></li>
+                    <li class="ab-stat"><span class="ab-stat-value">3rd</span><span class="ab-stat-label">Worldwide, MATE ROV 2023 video challenge</span></li>
+                </ul>
 
-                    <!-- Right: Photo/Media -->
-                    <div class="d-flex flex-column align-items-center justify-content-center">
-                        <h2 class="section-subtitle mb-3 text-center">Who We Are</h2>
-                        <div class="about-image-card">
-                            <img src="AUV team post/Team photo.jpeg" alt="AUV Team Photo" loading="lazy">
-                        </div>
+                <section class="ab-projects" aria-labelledby="projectsHeading">
+                    <h2 class="ab-section-title" id="projectsHeading">Current projects &amp; initiatives</h2>
+                    <div class="ab-dept-grid">
+                        <article class="ab-dept">
+                            <span class="ab-pill">Mechanical</span>
+                            <ul class="ab-dept-list">
+                                <li><span class="ab-num">01</span><span>Bio-inspired gripping mechanism for deep-water object retrieval</span></li>
+                                <li><span class="ab-num">02</span><span>Multi-axis underwater robotic manipulator</span></li>
+                                <li><span class="ab-num">03</span><span>Hydrodynamic pressure hull and lightweight chassis design</span></li>
+                            </ul>
+                        </article>
+                        <article class="ab-dept">
+                            <span class="ab-pill">Electronics</span>
+                            <ul class="ab-dept-list">
+                                <li><span class="ab-num">01</span><span>Magnetic kill switch (deployed on Moses &amp; Nebula v2)</span></li>
+                                <li><span class="ab-num">02</span><span>Hydrophone array for acoustic pinger localisation</span></li>
+                                <li><span class="ab-num">03</span><span>ADRC controller replacing traditional PID for robust real-world stability</span></li>
+                            </ul>
+                        </article>
+                        <article class="ab-dept">
+                            <span class="ab-pill">Software</span>
+                            <ul class="ab-dept-list">
+                                <li><span class="ab-num">01</span><span>High-throughput custom pub-sub architecture replacing ROS overhead</span></li>
+                                <li><span class="ab-num">02</span><span>Lock-free ring buffer IPC for low-latency sensor streaming on a single host</span></li>
+                                <li><span class="ab-num">03</span><span>ML-based autonomous PID tuning for real-time hydrodynamic adaptation</span></li>
+                            </ul>
+                        </article>
                     </div>
-                </div>
-
-                <!-- Projects & Events -->
-                <h2 class="section-title text-start mt-5 mb-4">Current Projects & Initiatives</h2>
-                <div class="about-bottom-grid">
-                    <!-- Mechanical -->
-                    <div class="dept-card">
-                        <h3>Mechanical</h3>
-                        <ul>
-                            <li>Bio-inspired gripping mechanism for deep-water object retrieval</li>
-                            <li>Multi-axis underwater robotic manipulator</li>
-                            <li>Hydrodynamic pressure hull and lightweight chassis design</li>
-                        </ul>
-                    </div>
-                    <!-- Electronics -->
-                    <div class="dept-card">
-                        <h3>Electronics</h3>
-                        <ul>
-                            <li>Magnetic Kill Switch (Deployment on Moses & Nebula v2)</li>
-                            <li>Array Hydrophones for acoustic pinger localization</li>
-                            <li>ADRC controller replacing traditional PID for robust real-world stability</li>
-                        </ul>
-                    </div>
-                    <!-- Software -->
-                    <div class="dept-card">
-                        <h3>Software</h3>
-                        <ul>
-                            <li>High-throughput custom Pub-Sub architecture replacing ROS overhead</li>
-                            <li>Lock-free ring buffer IPC for single-host low-latency sensor streaming</li>
-                            <li>ML-based autonomous PID tuning for real-time hydrodynamic adaptation</li>
-                        </ul>
-                    </div>
-                </div>
-            </div>
+                </section>
+            </main>
 
         </div>
     </div>
