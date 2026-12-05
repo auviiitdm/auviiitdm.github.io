@@ -49,8 +49,8 @@ const VEHICLE_SIZE = 0.8;                                           // longest s
 const VEHICLE_HOME = new THREE.Vector3(0, -1.55, 0);
 
 // Pool water optics (per metre). Absorption: pure-water-like, red >> green > blue.
-const SIGMA_A = new THREE.Vector3(0.32, 0.058, 0.034);
-const SIGMA_S = new THREE.Vector3(0.032, 0.034, 0.036);            // mild scattering: ~25 m visibility
+const SIGMA_A = new THREE.Vector3(0.48, 0.11, 0.055);
+const SIGMA_S = new THREE.Vector3(0.05, 0.068, 0.085);             // blue-weighted scattering: ~12-15 m visibility
 const IOR_WATER = 1.333;
 
 // Sun (direction towards the sun, in air) and its refracted direction under water
@@ -118,7 +118,7 @@ let dpr = Math.min(DPR_MAX, LOW ? 1.0 : 1.5);
 renderer.setPixelRatio(dpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.0;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
@@ -181,7 +181,7 @@ const shared = {
   uSunW: { value: SUN_WATER.clone() },
   uSigmaA: { value: SIGMA_A.clone() },
   uCausticScale: { value: 1 / 1.1 },        // one caustic cell ~1.1 m at the surface
-  uCausticStrength: { value: 2.4 },
+  uCausticStrength: { value: 3.4 },
   tCaustic: { value: causticRT.texture },
 };
 
@@ -212,7 +212,7 @@ function underwaterize(material) {
           // deeper = blurrier caustics: sample a coarser mip
           vec3 c = texture2D(tCaustic, proj, depthBelow * 0.55).rgb * 4.0;
           float sharp = clamp(1.15 - depthBelow * 0.16, 0.4, 1.0);
-          c = mix(vec3(0.18), c, sharp);
+          c = mix(vec3(0.12), c * c * 1.6, sharp);   // contrast: bright filaments, dim cells
           float ndl = max(dot(normalize(vUwNormal), uSunW), 0.0);
           outgoingLight = outgoingLight * mix(vec3(1.0), down, 0.85);
           outgoingLight += diffuseColor.rgb * c * ndl * down * uCausticStrength;
@@ -350,8 +350,8 @@ const surfaceMat = new THREE.ShaderMaterial({
     tSky: { value: null },
     uTime: shared.uTime,
     uSunAir: { value: SUN_AIR.clone() },
-    uSkyIntensity: { value: 0.85 },
-    uDeep: { value: new THREE.Color(0.012, 0.085, 0.11) },
+    uSkyIntensity: { value: 1.0 },
+    uDeep: { value: new THREE.Color(0.004, 0.035, 0.065) },
   },
   vertexShader: /* glsl */`
     varying vec3 vWorld;
@@ -374,10 +374,12 @@ const surfaceMat = new THREE.ShaderMaterial({
       vec2 a = p / 5.0 + vec2(uTime * 0.018, uTime * 0.011);
       vec2 b = p / 1.7 + vec2(-uTime * 0.021, uTime * 0.026);
       vec2 c = p / 0.6 + vec2(uTime * 0.035, -uTime * 0.017);
+      vec2 d = p / 0.25 + vec2(-uTime * 0.05, -uTime * 0.04);
       vec3 n = (texture2D(tNormal, a).rgb * 2.0 - 1.0) * 1.0
-             + (texture2D(tNormal, b).rgb * 2.0 - 1.0) * 0.6
-             + (texture2D(tNormal, c).rgb * 2.0 - 1.0) * 0.25;
-      return normalize(vec3(n.x * 0.32, n.z, n.y * 0.32));
+             + (texture2D(tNormal, b).rgb * 2.0 - 1.0) * 0.75
+             + (texture2D(tNormal, c).rgb * 2.0 - 1.0) * 0.45
+             + (texture2D(tNormal, d).rgb * 2.0 - 1.0) * 0.2;
+      return normalize(vec3(n.x * 0.9, n.z, n.y * 0.9));
     }
 
     void main() {
@@ -394,8 +396,12 @@ const surfaceMat = new THREE.ShaderMaterial({
         } else {
           float cost = clamp(dot(R, N), 0.0, 1.0);
           float F = 0.02 + 0.98 * pow(1.0 - cost, 5.0);
-          vec3 sky = texture2D(tSky, equirectUv(R)).rgb * uSkyIntensity;
-          sky += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, uSunAir), 0.0), 900.0) * 60.0;
+          // looking out through the surface: open sky, brightest around the sun
+          // (the HDRI's trees and buildings would read as clutter through moving water)
+          float up = clamp(R.y, 0.0, 1.0);
+          vec3 sky = mix(vec3(0.45, 0.68, 0.88), vec3(0.16, 0.42, 0.78), pow(up, 0.5)) * 1.05 * uSkyIntensity;
+          float sd = max(dot(R, uSunAir), 0.0);
+          sky += vec3(1.0, 0.96, 0.88) * (pow(sd, 900.0) * 80.0 + pow(sd, 40.0) * 3.0 + pow(sd, 6.0) * 0.8);
           col = mix(sky, mirror, F);
         }
       } else {
@@ -458,7 +464,7 @@ function stepRopes(t) {
 // -----------------------------------------------------------------------------
 // Lights (sunlight is refracted at the surface, so it travels along SUN_WATER)
 // -----------------------------------------------------------------------------
-scene.add(new THREE.HemisphereLight(SKY_COLOR, new THREE.Color(0.03, 0.16, 0.2), 0.75));
+scene.add(new THREE.HemisphereLight(new THREE.Color(0.35, 0.62, 0.85), new THREE.Color(0.01, 0.06, 0.09), 0.42));
 
 const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY * 0.55);
 sun.castShadow = true;
@@ -1120,7 +1126,8 @@ const volumeMat = new THREE.ShaderMaterial({
       float d = max(0.0, -p.y);
       vec2 q = (p.xz + uSunW.xz / max(uSunW.y, 0.25) * d) * uCausticScale * 0.55;
       float c = textureLod(tCaustic, q, 3.0).g * 4.0;
-      return mix(0.55, 0.35 + c * 2.2, exp(-d * 0.12));
+      c = smoothstep(0.08, 0.7, c);
+      return mix(0.35, 0.08 + c * 3.4, exp(-d * 0.07));
     }
 
     void main() {
@@ -1187,7 +1194,7 @@ applySize();
 
 // Keep the frame rate smooth: lower the internal resolution when frames run long,
 // raise it again when there is headroom. Effects stay on; only pixel count changes.
-const perf = { acc: 0, n: 0, last: 0, cooldown: 2 };
+const perf = { acc: 0, n: 0, last: 0, cooldown: 2, ceiling: DPR_MAX, lowered: 0 };
 function adaptResolution(dt, now) {
   perf.acc += dt; perf.n++;
   if (now - perf.last < 1000) return;
@@ -1195,12 +1202,19 @@ function adaptResolution(dt, now) {
   perf.acc = 0; perf.n = 0; perf.last = now;
   if (perf.cooldown > 0) { perf.cooldown--; return; }
   let next = dpr;
-  if (avg > 22 && dpr > DPR_MIN) next = Math.max(DPR_MIN, dpr * 0.85);
-  else if (avg < 17.5 && dpr < DPR_MAX) next = Math.min(DPR_MAX, dpr * 1.1);
+  if (avg > 24 && dpr > DPR_MIN) {
+    next = Math.max(DPR_MIN, dpr * 0.85);
+    // a level that was too slow is not tried again: no back-and-forth
+    perf.ceiling = Math.min(perf.ceiling, dpr * 0.98);
+    perf.lowered++;
+  } else if (avg < 12.5 && dpr < perf.ceiling) {
+    // only step up with real headroom (well under a 60 Hz frame)
+    next = Math.min(perf.ceiling, dpr * 1.1);
+  }
   if (Math.abs(next - dpr) > 0.02) {
+    perf.cooldown = next < dpr ? 2 : 5;
     dpr = next;
     applySize();
-    perf.cooldown = 2;
   }
 }
 
@@ -1373,6 +1387,10 @@ function loop() {
   const t = (now - clock0) / 1000;
   shared.uTime.value = t;
 
+  // resolution changes happen before anything is drawn this frame: resizing the
+  // canvas clears it, so doing it after the draw flashed a black frame
+  adaptResolution(dt, now);
+
   const inp = readInput();
   stepDiver(dt, t, inp);
   stepVehicle(dt, t, control === 'pilot' ? inp : null);
@@ -1401,7 +1419,6 @@ function loop() {
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   composer.render(dt);
-  adaptResolution(dt, now);
   frame++;
 }
 
