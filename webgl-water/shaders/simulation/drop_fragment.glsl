@@ -6,6 +6,7 @@ uniform sampler2D texture;
 uniform vec2 center;
 uniform float radius;
 uniform float strength;
+uniform vec2 poolHalf;
 varying vec2 coord;
 
 
@@ -14,7 +15,8 @@ void main() {
   vec4 info = texture2D(texture, coord);
 
   /* Add the drop to the height */
-  float drop = max(0.0, 1.0 - length(center * 0.5 + 0.5 - coord) / radius);
+  vec2 p = (coord * 2.0 - 1.0) * poolHalf;
+  float drop = max(0.0, 1.0 - length(center - p) / radius);
   drop = 0.5 - cos(drop * PI) * 0.5;
   info.r += drop * strength;
 

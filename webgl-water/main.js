@@ -13,13 +13,25 @@ let width = window.innerWidth;
 let height = window.innerHeight;
 
 const black = new THREE.Color('black');
-const RIM_Y = 1 / 6;                      // top of the pool walls
+// A competition pool in proportion with the dive view (25 x 16 m, 3 m deep):
+// 1 unit ~ 5 m. Width along x, length along z.
+const POOL = { hx: 1.6, hz: 2.5, depth: 0.6, rim: 0.06, tile: 0.8 };
+const RIM_Y = POOL.rim;                   // top of the pool walls
+const VEHICLE_LEN = 0.25;                 // longest side, pool units (~1.2 m)
+const SIM = { w: 128, h: Math.round(128 * POOL.hz / POOL.hx) };   // square texels
+const POOL_DEFINES = [
+  '#define POOL_HX ' + POOL.hx.toFixed(4),
+  '#define POOL_HZ ' + POOL.hz.toFixed(4),
+  '#define POOL_DEPTH ' + POOL.depth.toFixed(4),
+  '#define POOL_RIM ' + POOL.rim.toFixed(4),
+  '#define TILE_SIZE ' + POOL.tile.toFixed(4),
+].join('\n') + '\n';
 const LIGHT = [0.7559289460184544, 0.7559289460184544, -0.3779644730092272];
 const lightVec = new THREE.Vector3(LIGHT[0], LIGHT[1], LIGHT[2]).normalize();
 
 function loadFile(filename) {
   return new Promise((resolve, reject) => {
-    const url = filename.endsWith('.glsl') ? filename + '?v=41' : filename;
+    const url = filename.endsWith('.glsl') ? filename + '?v=42' : filename;
     new THREE.FileLoader().load(url, resolve, undefined, reject);
   });
 }
@@ -46,7 +58,7 @@ const loadUI = (() => {
 })();
 
 loadFile('shaders/utils.glsl').then((utils) => {
-  THREE.ShaderChunk['utils'] = utils;
+  THREE.ShaderChunk['utils'] = POOL_DEFINES + utils;
 
   // ---------------------------------------------------------------------------
   // Renderer, camera, orbit controls (limited so the view never flips or dives
@@ -60,21 +72,21 @@ loadFile('shaders/utils.glsl').then((utils) => {
   renderer.autoClear = false;
   renderer.outputEncoding = THREE.sRGBEncoding;
 
-  camera.position.set(1.45, 1.35, 1.95);
+  camera.position.set(1.5, 1.55, 3.1);      // near the vehicle, the pool stretching away behind it
   // tall (portrait) screens: step back so the whole pool fits across
   if (width / height < 1) camera.position.multiplyScalar(Math.min(1.75, Math.pow(height / width, 0.7)));
   const controls = new THREE.OrbitControls(camera, canvas);
-  controls.target.set(0, -0.25, 0);
+  controls.target.set(0, -0.25, 0.6);
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   controls.enablePan = false;
   controls.enableKeys = false;            // keys drive the vehicle, not the camera
-  controls.minDistance = 1.4;
-  controls.maxDistance = 5;
+  controls.minDistance = 0.6;              // close enough to see the vehicle's details
+  controls.maxDistance = 12;
   controls.minPolarAngle = 0.05;
   controls.maxPolarAngle = 1.22;          // stay above the deck
   controls.rotateSpeed = 0.6;
-  controls.zoomSpeed = 0.8;
+  controls.zoomSpeed = 1.2;
   controls.update();
 
   // ---------------------------------------------------------------------------
@@ -84,6 +96,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
     'xpos.jpg', 'xneg.jpg', 'ypos.jpg', 'ypos.jpg', 'zpos.jpg', 'zneg.jpg',
   ]);
   const tiles = new THREE.TextureLoader().load('tiles.jpg');
+  tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
 
   // shared with the vehicle (shadow on the pool) and the water (refraction)
   const botUniforms = {
@@ -98,8 +111,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
     constructor() {
       this._camera = new THREE.OrthographicCamera(0, 1, 1, 0, 0, 2000);
       this._geometry = new THREE.PlaneBufferGeometry(2, 2);
-      this._textureA = new THREE.WebGLRenderTarget(128, 128, { type: THREE.FloatType });
-      this._textureB = new THREE.WebGLRenderTarget(128, 128, { type: THREE.FloatType });
+      this._textureA = new THREE.WebGLRenderTarget(SIM.w, SIM.h, { type: THREE.FloatType });
+      this._textureB = new THREE.WebGLRenderTarget(SIM.w, SIM.h, { type: THREE.FloatType });
       this.texture = this._textureA;
       this.loaded = Promise.all([
         loadFile('shaders/simulation/vertex.glsl'),
@@ -108,11 +121,12 @@ loadFile('shaders/utils.glsl').then((utils) => {
         loadFile('shaders/simulation/update_fragment.glsl'),
       ]).then(([vs, dropFs, normalFs, updateFs]) => {
         const mk = (fs, uniforms) => new THREE.Mesh(this._geometry, new THREE.RawShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs }));
-        this._dropMesh = mk(dropFs, { center: { value: [0, 0] }, radius: { value: 0 }, strength: { value: 0 }, texture: { value: null } });
-        this._normalMesh = mk(normalFs, { delta: { value: [1 / 128, 1 / 128] }, texture: { value: null } });
-        this._updateMesh = mk(updateFs, { delta: { value: [1 / 128, 1 / 128] }, texture: { value: null } });
+        this._dropMesh = mk(dropFs, { center: { value: [0, 0] }, radius: { value: 0 }, strength: { value: 0 }, texture: { value: null }, poolHalf: { value: [POOL.hx, POOL.hz] } });
+        this._normalMesh = mk(normalFs, { delta: { value: [1 / SIM.w, 1 / SIM.h] }, texture: { value: null } });
+        this._updateMesh = mk(updateFs, { delta: { value: [1 / SIM.w, 1 / SIM.h] }, texture: { value: null } });
       });
     }
+    // x, z and radius in pool units
     addDrop(x, y, radius, strength) {
       if (!this._dropMesh) return;
       const u = this._dropMesh.material.uniforms;
@@ -137,7 +151,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
     constructor(lightFrontGeometry) {
       this._camera = new THREE.OrthographicCamera(0, 1, 1, 0, 0, 2000);
       this._geometry = lightFrontGeometry;
-      this.texture = new THREE.WebGLRenderTarget(512, 512, { type: THREE.UnsignedByteType });
+      // covers the whole floor at the same detail as before per unit of pool
+      this.texture = new THREE.WebGLRenderTarget(Math.round(512 * POOL.hx), Math.round(512 * POOL.hz), { type: THREE.UnsignedByteType });
       this.loaded = Promise.all([
         loadFile('shaders/caustics/vertex.glsl'),
         loadFile('shaders/caustics/fragment.glsl'),
@@ -164,7 +179,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
 
   class Water {
     constructor() {
-      this.geometry = new THREE.PlaneBufferGeometry(2, 2, 128, 128);
+      this.geometry = new THREE.PlaneBufferGeometry(2, 2, SIM.w, SIM.h);
       this.loaded = Promise.all([
         loadFile('shaders/water/vertex.glsl'),
         loadFile('shaders/water/fragment.glsl'),
@@ -249,7 +264,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
   // ---------------------------------------------------------------------------
   const HORIZON = new THREE.Color(0.78, 0.86, 0.93);
   const world = new THREE.Scene();
-  world.fog = new THREE.Fog(HORIZON, 3.5, 16);
+  world.fog = new THREE.Fog(HORIZON, 9, 40);
   {
     const sky = new THREE.Mesh(
       new THREE.SphereBufferGeometry(60, 32, 16),
@@ -282,25 +297,25 @@ loadFile('shaders/utils.glsl').then((utils) => {
     const deckNor = tl.load('env/tiles_nor.webp');
     [deckMap, deckNor].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); });
     const deckMat = new THREE.MeshStandardMaterial({ map: deckMap, normalMap: deckNor, roughness: 0.75, metalness: 0, color: new THREE.Color(0.9, 0.9, 0.9) });
-    const S = 30, M = 1.0;
+    const S = 40, MX = POOL.hx, MZ = POOL.hz;
     const slab = (x0, z0, x1, z1) => {
       const w = x1 - x0, d = z1 - z0;
       const g = new THREE.PlaneBufferGeometry(w, d);
       const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * 0.5, uv.getY(i) * d * 0.5);   // paving tiles, ~2 per metre
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * 0.9, uv.getY(i) * d * 0.9);   // paving tiles, ~2 per metre
       const m = new THREE.Mesh(g, deckMat);
       m.rotation.x = -Math.PI / 2;
       m.position.set((x0 + x1) / 2, RIM_Y, (z0 + z1) / 2);
       world.add(m);
     };
-    slab(-S, -S, S, -M);
-    slab(-S, M, S, S);
-    slab(-S, -M, -M, M);
-    slab(M, -M, S, M);
+    slab(-S, -S, S, -MZ);
+    slab(-S, MZ, S, S);
+    slab(-S, -MZ, -MX, MZ);
+    slab(MX, -MZ, S, MZ);
     // coping: a slightly raised stone edge around the pool
     const copeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.86, 0.84), roughness: 0.6 });
-    const cw = 0.12, ch = 0.025;
-    [[0, -M - cw / 2, 2 * M + 2 * cw, cw], [0, M + cw / 2, 2 * M + 2 * cw, cw], [-M - cw / 2, 0, cw, 2 * M], [M + cw / 2, 0, cw, 2 * M]].forEach(([x, z, w, d]) => {
+    const cw = 0.08, ch = 0.012;
+    [[0, -MZ - cw / 2, 2 * MX + 2 * cw, cw], [0, MZ + cw / 2, 2 * MX + 2 * cw, cw], [-MX - cw / 2, 0, cw, 2 * MZ], [MX + cw / 2, 0, cw, 2 * MZ]].forEach(([x, z, w, d]) => {
       const b = new THREE.Mesh(new THREE.BoxBufferGeometry(w, ch, d), copeMat);
       b.position.set(x, RIM_Y + ch / 2, z);
       world.add(b);
@@ -346,7 +361,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
           if (vUwPos.y < 0.0) {
             // sunlight refracted at the surface, focused into caustics
             vec3 refr = -refract(-uLight, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
-            vec2 cuv = 0.75 * (vUwPos.xz - vUwPos.y * refr.xz / refr.y) * 0.5 + 0.5;
+            vec2 cuv = 0.75 * ((vUwPos.xz - vUwPos.y * refr.xz / refr.y) / vec2(${POOL.hx.toFixed(4)}, ${POOL.hz.toFixed(4)})) * 0.5 + 0.5;
             vec4 cau = texture2D(causticTex, cuv);
             float up = max(0.0, dot(normalize(vUwNormal), refr));
             gl_FragColor.rgb += diffuseColor.rgb * up * cau.r * cau.g * 1.4;
@@ -380,7 +395,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
   let botModel = null;
   const bot = {
     root: new THREE.Group(),
-    pos: new THREE.Vector3(0, -0.5, 0),
+    pos: new THREE.Vector3(0, -0.3, 0.6),
     vel: new THREE.Vector3(),
     yaw: 0,
     yawRate: 0,
@@ -410,7 +425,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
 
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3());
-    model.scale.setScalar(0.75 / Math.max(size.x, size.y, size.z, 1e-3));
+    model.scale.setScalar(VEHICLE_LEN / Math.max(size.x, size.y, size.z, 1e-3));
     box.setFromObject(model);
     model.position.sub(box.getCenter(new THREE.Vector3()));
     box.getSize(size);
@@ -530,8 +545,8 @@ loadFile('shaders/utils.glsl').then((utils) => {
     }
     if (e.pointerType === 'mouse' && e.buttons === 0) {
       plane.constant = 0;
-      if (raycaster.ray.intersectPlane(plane, hit) && Math.abs(hit.x) < 1 && Math.abs(hit.z) < 1) {
-        waterSimulation.addDrop(hit.x, hit.z, 0.03, 0.01);
+      if (raycaster.ray.intersectPlane(plane, hit) && Math.abs(hit.x) < POOL.hx && Math.abs(hit.z) < POOL.hz) {
+        waterSimulation.addDrop(hit.x, hit.z, 0.05, 0.008);
       }
     }
   });
@@ -548,7 +563,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
   // ---------------------------------------------------------------------------
   // Vehicle motion: thrust with inertia and water drag, frame-rate independent
   // ---------------------------------------------------------------------------
-  const MAX_SPEED = 0.45, MAX_VERT = 0.3, MAX_YAW = 1.1;   // pool units/s, rad/s
+  const MAX_SPEED = 0.3, MAX_VERT = 0.14, MAX_YAW = 1.0;   // pool units/s, rad/s
   const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _want = new THREE.Vector3();
 
   function stepBot(dt, t) {
@@ -581,15 +596,15 @@ loadFile('shaders/utils.glsl').then((utils) => {
       if (bot.pos[axis] < lo) { bot.pos[axis] = lo; bot.vel[axis] = Math.abs(bot.vel[axis]) * 0.2; }
       if (bot.pos[axis] > hi) { bot.pos[axis] = hi; bot.vel[axis] = -Math.abs(bot.vel[axis]) * 0.2; }
     };
-    lim('x', -1 + hx, 1 - hx);
-    lim('z', -1 + hz, 1 - hz);
-    lim('y', -1 + bot.half.y, bot.half.y * 0.45);           // can surface, half out of the water
+    lim('x', -POOL.hx + hx, POOL.hx - hx);
+    lim('z', -POOL.hz + hz, POOL.hz - hz);
+    lim('y', -POOL.depth + bot.half.y, bot.half.y * 0.45);           // can surface, half out of the water
 
     // attitude: leans into acceleration, slight bob from slow pool currents
     const vf = bot.vel.dot(_fwd), vr = bot.vel.dot(_right);
     bot.tiltX += (-vf * 0.35 - bot.tiltX) * (1 - Math.exp(-dt * 3));
     bot.tiltZ += (vr * 0.35 + bot.yawRate * vf * 0.25 - bot.tiltZ) * (1 - Math.exp(-dt * 3));
-    bot.root.position.set(bot.pos.x, bot.pos.y + Math.sin(t * 0.9) * 0.006, bot.pos.z);
+    bot.root.position.set(bot.pos.x, bot.pos.y + Math.sin(t * 0.9) * 0.003, bot.pos.z);
     bot.root.rotation.set(bot.tiltX + Math.sin(t * 0.7) * 0.01, bot.yaw, bot.tiltZ, 'YXZ');
     botUniforms.botPos.value.copy(bot.root.position);
 
@@ -598,16 +613,16 @@ loadFile('shaders/utils.glsl').then((utils) => {
     const speed = Math.hypot(bot.vel.x, bot.vel.z) + Math.abs(bot.vel.y);
     const breaching = top > -0.01;
     if (breaching !== bot.wasBreaching && Math.abs(bot.vel.y) > 0.04) {
-      const strength = Math.min(0.06, Math.abs(bot.vel.y) * 0.2);
+      const strength = Math.min(0.03, Math.abs(bot.vel.y) * 0.15);
       for (let i = 0; i < 8; i++) {
         const a = (i / 8) * Math.PI * 2;
         waterSimulation.addDrop(bot.pos.x + Math.cos(a) * hx, bot.pos.z + Math.sin(a) * hz, 0.05, breaching ? strength : -strength);
       }
     }
     bot.wasBreaching = breaching;
-    if (top > -0.12 && speed > 0.03) {
-      const depthFactor = 1 - Math.min(1, Math.max(0, -top / 0.12));
-      waterSimulation.addDrop(bot.pos.x - _fwd.x * hz * Math.sign(vf || 1), bot.pos.z - _fwd.z * hz * Math.sign(vf || 1), 0.04, 0.012 * depthFactor * Math.min(1, speed / MAX_SPEED));
+    if (top > -0.06 && speed > 0.02) {
+      const depthFactor = 1 - Math.min(1, Math.max(0, -top / 0.06));
+      waterSimulation.addDrop(bot.pos.x - _fwd.x * hz * Math.sign(vf || 1), bot.pos.z - _fwd.z * hz * Math.sign(vf || 1), 0.045, 0.008 * depthFactor * Math.min(1, speed / MAX_SPEED));
     }
   }
 
@@ -625,6 +640,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
 
   let lastTime = performance.now();
   let rippleClock = 0;
+  const _follow = new THREE.Vector3();
   const transparent = new THREE.Color(0, 0, 0);
 
   function animate() {
@@ -634,12 +650,19 @@ loadFile('shaders/utils.glsl').then((utils) => {
     const t = now / 1000;
 
     stepBot(dt, t);
+    if (botModel && dragId === null) {
+      // the view's focus glides after the vehicle, camera keeps its offset
+      const k = 1 - Math.exp(-dt * 1.5);
+      _follow.set(bot.pos.x, Math.max(bot.pos.y, -POOL.depth * 0.6), bot.pos.z).sub(controls.target).multiplyScalar(k);
+      controls.target.add(_follow);
+      camera.position.add(_follow);
+    }
     controls.update();
 
     rippleClock += dt;
-    if (rippleClock > 0.3) {
+    if (rippleClock > 0.12) {
       rippleClock = 0;
-      waterSimulation.addDrop(Math.random() * 2 - 1, Math.random() * 2 - 1, 0.02, (Math.random() < 0.5 ? 1 : -1) * 0.005);
+      waterSimulation.addDrop((Math.random() * 2 - 1) * POOL.hx, (Math.random() * 2 - 1) * POOL.hz, 0.04, (Math.random() < 0.5 ? 1 : -1) * 0.004);
     }
     waterSimulation.stepSimulation();
     waterSimulation.updateNormals();
@@ -675,7 +698,7 @@ loadFile('shaders/utils.glsl').then((utils) => {
 
   Promise.all([waterSimulation.loaded, caustics.loaded, water.loaded, pool.loaded]).then(() => {
     for (let i = 0; i < 20; i++) {
-      waterSimulation.addDrop(Math.random() * 2 - 1, Math.random() * 2 - 1, 0.03, (i & 1) ? 0.02 : -0.02);
+      waterSimulation.addDrop((Math.random() * 2 - 1) * POOL.hx, (Math.random() * 2 - 1) * POOL.hz, 0.06, (i & 1) ? 0.015 : -0.015);
     }
     animate();
   });

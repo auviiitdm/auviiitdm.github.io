@@ -1,6 +1,7 @@
+#include <utils>
+
 uniform mat4 projectionMatrix;
 uniform mat4 modelViewMatrix;
-uniform sampler2D water;
 
 attribute vec3 position;
 
@@ -11,6 +12,7 @@ varying vec3 pos;
 void main() {
   vec4 info = texture2D(water, position.xy * 0.5 + 0.5);
   pos = position.xzy;
+  pos.xz *= poolHalf;
   pos.y += info.r;
 
   vec3 axis_x = vec3(modelViewMatrix[0].x, modelViewMatrix[0].y, modelViewMatrix[0].z);

@@ -18,12 +18,12 @@ vec3 getSurfaceRayColor(vec3 origin, vec3 ray, vec3 waterColor) {
   vec3 color;
 
   if (ray.y < 0.0) {
-    vec2 t = intersectCube(origin, ray, vec3(-1.0, -poolHeight, -1.0), vec3(1.0, 2.0, 1.0));
+    vec2 t = intersectCube(origin, ray, poolMin, poolMax);
     color = getWallColor(origin + ray * t.y);
   } else {
-    vec2 t = intersectCube(origin, ray, vec3(-1.0, -poolHeight, -1.0), vec3(1.0, 2.0, 1.0));
+    vec2 t = intersectCube(origin, ray, poolMin, poolMax);
     vec3 hit = origin + ray * t.y;
-    if (hit.y < 7.0 / 12.0) {
+    if (hit.y < rimHeight) {
       color = getWallColor(hit);
     } else {
       color = textureCube(sky, ray).rgb;
@@ -38,7 +38,7 @@ vec3 getSurfaceRayColor(vec3 origin, vec3 ray, vec3 waterColor) {
 
 
 void main() {
-  vec2 coord = pos.xz * 0.5 + 0.5;
+  vec2 coord = poolUv(pos.xz);
   vec4 info = texture2D(water, coord);
 
   /* make water look more "peaked" */
@@ -76,7 +76,7 @@ void main() {
       vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
       vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
       vec4 b = texture2D(botTex, suv);
-      vec2 tw = intersectCube(pos, refractedRay, vec3(-1.0, -poolHeight, -1.0), vec3(1.0, 2.0, 1.0));
+      vec2 tw = intersectCube(pos, refractedRay, poolMin, poolMax);
       if (L < tw.y && suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) {
         refractedColor = mix(refractedColor, b.rgb * abovewaterColor * 0.85, b.a);
       }
