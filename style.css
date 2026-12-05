@@ -1715,47 +1715,30 @@ nav.nav-scrolled::before {
     color: var(--accent);
 }
 
-/* Mosaic: first photo is the hero of each section */
+/* Photo rows: every photo keeps its real shape (nothing is cropped).
+   Each tile grows in proportion to its aspect ratio (--r), so a row of
+   mixed landscape and portrait photos fills the width at one height. */
 .gl-grid {
+    --row-h: clamp(170px, 18vw, 280px);
     list-style: none;
     margin: 0;
     padding: clamp(16px, 2vw, 28px) clamp(20px, 4vw, 64px) clamp(16px, 2vw, 28px) clamp(12px, 1.5vw, 24px);
-    display: grid;
-    grid-template-columns: repeat(6, minmax(0, 1fr));
-    grid-auto-rows: clamp(120px, 12vw, 210px);
-    grid-auto-flow: dense;
+    display: flex;
+    flex-wrap: wrap;
     gap: clamp(8px, 1vw, 14px);
 }
 
 .gl-tile {
-    grid-column: span 2;
+    flex-grow: calc(var(--r) * 100);
+    flex-basis: calc(var(--r) * var(--row-h));
+    aspect-ratio: var(--r);
     min-width: 0;
 }
 
-.gl-grid--1 .gl-tile {
-    grid-column: span 6;
-    grid-row: span 2;
-}
-
-.gl-grid--2 .gl-tile {
-    grid-column: span 3;
-    grid-row: span 2;
-}
-
-.gl-grid--3 .gl-tile:first-child,
-.gl-grid--5 .gl-tile:first-child,
-.gl-grid--6 .gl-tile:first-child {
-    grid-column: span 4;
-    grid-row: span 2;
-}
-
-/* 4 photos: an even 2x2 */
-.gl-grid--4 .gl-tile {
-    grid-column: span 3;
-}
-
-.gl-grid--3 .gl-tile:not(:first-child) {
-    grid-column: span 2;
+/* Keeps a short last row at normal height instead of stretching it huge */
+.gl-grid::after {
+    content: '';
+    flex-grow: 1000000;
 }
 
 .gl-open {
@@ -1775,10 +1758,10 @@ nav.nav-scrolled::before {
     width: 100%;
     height: 100%;
     max-width: none;
-    object-fit: cover;
+    object-fit: contain;
     opacity: 0;
     transform: scale(1.001);
-    transition: opacity 0.5s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+    transition: opacity 0.5s ease, filter 0.3s ease;
 }
 
 .gl-open img.is-loaded {
@@ -1810,7 +1793,7 @@ nav.nav-scrolled::before {
 
 @media (hover: hover) {
     .gl-open:hover img {
-        transform: scale(1.05);
+        filter: brightness(1.08);
     }
 
     .gl-open:hover,
@@ -1949,7 +1932,7 @@ nav.nav-scrolled::before {
 
     .gl-grid {
         padding-left: clamp(40px, 5vw, 76px);
-        grid-auto-rows: clamp(110px, 16vw, 190px);
+        --row-h: clamp(150px, 24vw, 230px);
     }
 }
 
@@ -1960,28 +1943,9 @@ nav.nav-scrolled::before {
     }
 
     .gl-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        grid-auto-rows: 34vw;
+        --row-h: 38vw;
         padding-right: 20px;
         gap: 8px;
-    }
-
-    .gl-tile,
-    .gl-grid--3 .gl-tile:not(:first-child) {
-        grid-column: span 1;
-        grid-row: span 1;
-    }
-
-    .gl-grid .gl-tile:first-child,
-    .gl-grid--1 .gl-tile,
-    .gl-grid--2 .gl-tile {
-        grid-column: span 2;
-        grid-row: span 2;
-    }
-
-    /* if the photos after the big one are odd in number, widen the last so no gap is left */
-    .gl-grid .gl-tile:nth-child(even):last-child {
-        grid-column: span 2;
     }
 
     .gl-caption {
