@@ -2,20 +2,27 @@
 // AUV IIITDM: underwater dive viewer
 // Physically based underwater rendering in a full-size competition pool.
 //
-// Units are metres. Water surface at y = 0, pool floor at y = -POOL.depth.
+// Units are metres and kilograms. Water surface at y = 0, pool floor at y = -POOL.depth.
 //
-// Realism, in short:
+// Realism:
 //  - Wavelength-dependent absorption (red fades ~10x faster than blue) and
 //    single scattering with a forward-peaked phase function, ray-marched per
-//    pixel: depth haze and sun shafts (god rays) come from the same physics.
+//    pixel: depth haze and sun shafts come from the same physics.
 //  - Caustics traced from the surface along the refracted sun direction onto
-//    every surface (tiles, lane lines, vehicle), with slight dispersion.
+//    every surface, with dispersion; computed once per frame into a texture.
 //  - Surface seen from below: Snell's window to the real sky (HDRI), total
 //    internal reflection outside it, Fresnel, animated normal maps.
-//  - Physics: diver with mass, quadratic water drag, fin-kick rhythm and
-//    breathing buoyancy; exhaled bubbles that wobble and grow as they rise;
-//    vehicle as a rigid body holding station and self-righting, reacting to
-//    bumps.
+//  - Physics: diver with mass, drag, fin kicks and breathing buoyancy;
+//    exhaled bubbles that wobble and grow as they rise; the vehicle is a rigid
+//    body with thrusters, added mass, quadratic drag, metacentric righting,
+//    depth and heading hold, and collisions.
+//  - Sound: underwater ambience, regulator breathing, bubble resonances
+//    (Minnaert frequency) and thruster whine, synthesised with Web Audio.
+//
+// Performance: optimised models (Draco, ~280k triangles), caustics from one
+// small texture, and dynamic resolution that keeps the frame rate smooth on
+// phones and low-memory machines.
+//
 // Textures and sky: Poly Haven (CC0). Water normal map: three.js examples (MIT).
 // =============================================================================
 
@@ -23,17 +30,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
-import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
 
 // -----------------------------------------------------------------------------
 // Settings
 // -----------------------------------------------------------------------------
 const COARSE = window.matchMedia('(pointer: coarse)').matches;
-const LOW = COARSE || (navigator.hardwareConcurrency || 8) <= 4;
+const MEM = navigator.deviceMemory || 8;                 // GB, where the browser reports it
+const LOW = COARSE || MEM <= 4 || (navigator.hardwareConcurrency || 8) <= 4;
 
 const POOL = { width: 16, length: 25, depth: 3.0, rim: 0.35 };     // metres
 const VEHICLE_SIZE = 0.8;                                           // longest side, metres
@@ -47,7 +56,6 @@ const IOR_WATER = 1.333;
 // Sun (direction towards the sun, in air) and its refracted direction under water
 const SUN_AIR = new THREE.Vector3(0.32, 0.82, -0.47).normalize();
 const SUN_WATER = (() => {
-  // refract the incoming ray (-SUN_AIR) through the flat surface, then flip to point back up
   const i = SUN_AIR.clone().negate();
   const n = new THREE.Vector3(0, 1, 0);
   const eta = 1 / IOR_WATER;
@@ -60,10 +68,11 @@ const SUN_COLOR = new THREE.Color(1.0, 0.96, 0.9);
 const SUN_INTENSITY = 2.6;
 const SKY_COLOR = new THREE.Color(0.55, 0.78, 1.0);
 
+// Optimised models (Blender: planar dissolve + area-weighted decimation, Draco)
 const MODELS = {
-  moses: { file: 'moses.glb', name: 'AUV Moses', flipX: true },
-  nebula: { file: 'nebula.glb', name: 'AUV Nebula' },
-  marco: { file: 'Marco.glb', name: 'AUV Marco' },
+  moses: { file: 'models/moses.glb', name: 'AUV Moses', flipX: true },
+  nebula: { file: 'models/nebula.glb', name: 'AUV Nebula' },
+  marco: { file: 'models/marco.glb', name: 'AUV Marco' },
 };
 const modelKey = (new URLSearchParams(location.search).get('model') || 'nebula').toLowerCase();
 const MODEL = MODELS[modelKey] || MODELS.nebula;
@@ -93,24 +102,35 @@ let renderer;
 try {
   renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 } catch (e) {
-  ui.fail('Your browser cannot run this 3D view (WebGL 2 is needed). Try the classic view.');
+  ui.fail('Your browser cannot run this 3D view (WebGL 2 is needed). Try the Outside view.');
   throw e;
 }
-const DPR = Math.min(window.devicePixelRatio || 1, LOW ? 1.25 : 1.6);
-renderer.setPixelRatio(DPR);
+canvas.addEventListener('webglcontextlost', (e) => {
+  e.preventDefault();
+  ui.box.classList.remove('is-done');
+  ui.fail('The graphics driver reset. Reload the page to dive again.');
+});
+
+// Dynamic resolution: start conservative on small devices, then adapt to the frame rate
+const DPR_MAX = Math.min(window.devicePixelRatio || 1, LOW ? 1.5 : 2);
+const DPR_MIN = Math.min(0.6, DPR_MAX);
+let dpr = Math.min(DPR_MAX, LOW ? 1.0 : 1.5);
+renderer.setPixelRatio(dpr);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.shadowMap.type = LOW ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate = false;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(64, window.innerWidth / window.innerHeight, 0.03, 60);
+camera.rotation.order = 'YXZ';
 
 // -----------------------------------------------------------------------------
-// Shared GLSL: tileable water caustics (after the well-known shadertoy pattern)
+// Caustics: one tileable texture per frame (RGB = three wavelengths), sampled by
+// every surface and by the volume pass. Far cheaper than evaluating per pixel.
 // -----------------------------------------------------------------------------
 const CAUSTIC_GLSL = /* glsl */`
   float causticAt(vec2 p, float t) {
@@ -129,6 +149,32 @@ const CAUSTIC_GLSL = /* glsl */`
     return pow(abs(c), 8.0);
   }
 `;
+const CAUSTIC_RES = LOW ? 256 : 512;
+const causticRT = new THREE.WebGLRenderTarget(CAUSTIC_RES, CAUSTIC_RES, {
+  type: THREE.UnsignedByteType,
+  generateMipmaps: true,
+  minFilter: THREE.LinearMipmapLinearFilter,
+  magFilter: THREE.LinearFilter,
+  wrapS: THREE.RepeatWrapping,
+  wrapT: THREE.RepeatWrapping,
+  depthBuffer: false,
+});
+const causticQuad = new FullScreenQuad(new THREE.ShaderMaterial({
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform float uTime;
+    varying vec2 vUv;
+    ${CAUSTIC_GLSL}
+    void main() {
+      float t = uTime * 0.55;
+      // slight dispersion: blue focuses a little differently from red
+      vec3 c = vec3(causticAt(vUv, t), causticAt(vUv + 0.006, t), causticAt(vUv + 0.012, t));
+      gl_FragColor = vec4(c * 0.25, 1.0);   // stored /4 to fit 8 bits
+    }`,
+}));
 
 const shared = {
   uTime: { value: 0 },
@@ -136,6 +182,7 @@ const shared = {
   uSigmaA: { value: SIGMA_A.clone() },
   uCausticScale: { value: 1 / 1.1 },        // one caustic cell ~1.1 m at the surface
   uCausticStrength: { value: 2.4 },
+  tCaustic: { value: causticRT.texture },
 };
 
 // Adds depth attenuation of incoming light and surface-projected caustics to a
@@ -152,22 +199,18 @@ function underwaterize(material) {
       .replace('#include <common>', `#include <common>
         varying vec3 vUwPos;
         varying vec3 vUwNormal;
-        uniform float uTime;
         uniform vec3 uSunW;
         uniform vec3 uSigmaA;
         uniform float uCausticScale;
         uniform float uCausticStrength;
-        ${CAUSTIC_GLSL}`)
+        uniform sampler2D tCaustic;`)
       .replace('#include <opaque_fragment>', `
         {
           float depthBelow = max(0.0, -vUwPos.y);
-          // light reaching this point has already crossed depthBelow / cos metres of water
           vec3 down = exp(-uSigmaA * depthBelow / max(uSunW.y, 0.25));
-          // trace back up to the surface along the refracted sun ray
           vec2 proj = (vUwPos.xz + uSunW.xz / max(uSunW.y, 0.25) * depthBelow) * uCausticScale;
-          float t = uTime * 0.55;
-          vec3 c = vec3(causticAt(proj, t), causticAt(proj + 0.006, t), causticAt(proj + 0.012, t));
-          // caustics blur out with depth
+          // deeper = blurrier caustics: sample a coarser mip
+          vec3 c = texture2D(tCaustic, proj, depthBelow * 0.55).rgb * 4.0;
           float sharp = clamp(1.15 - depthBelow * 0.16, 0.4, 1.0);
           c = mix(vec3(0.18), c, sharp);
           float ndl = max(dot(normalize(vUwNormal), uSunW), 0.0);
@@ -176,7 +219,7 @@ function underwaterize(material) {
         }
         #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey = () => 'underwater-v1';
+  material.customProgramCacheKey = () => 'underwater-v2';
   return material;
 }
 
@@ -190,7 +233,7 @@ const maxAniso = renderer.capabilities.getMaxAnisotropy();
 function tex(url, srgb) {
   const t = texLoader.load(url);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
-  t.anisotropy = Math.min(8, maxAniso);
+  t.anisotropy = Math.min(LOW ? 4 : 8, maxAniso);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   return t;
 }
@@ -200,14 +243,13 @@ const tilesNor = tex('env/tiles_nor.webp', false);
 const tilesArm = tex('env/tiles_arm.webp', false);
 const waterNormals = tex('env/water_normals.webp', false);
 
-let skyTex = null;
 const pmrem = new THREE.PMREMGenerator(renderer);
 new RGBELoader(manager).load('env/pool_1k.hdr', (hdr) => {
   hdr.mapping = THREE.EquirectangularReflectionMapping;
-  skyTex = hdr;
   scene.environment = pmrem.fromEquirectangular(hdr).texture;
   scene.environmentIntensity = 0.28;   // reflections under water are dim and blue
   surfaceMat.uniforms.tSky.value = hdr;
+  pmrem.dispose();
 });
 
 // -----------------------------------------------------------------------------
@@ -218,7 +260,7 @@ scene.add(pool);
 
 function tileMaterial(repeatX, repeatY) {
   const m = new THREE.MeshStandardMaterial({
-    color: new THREE.Color(0.78, 0.92, 1.0),     // pale pool-tile tint over the ceramic texture
+    color: new THREE.Color(0.78, 0.92, 1.0),
     map: tilesDiff.clone(),
     normalMap: tilesNor.clone(),
     roughnessMap: tilesArm.clone(),
@@ -228,6 +270,7 @@ function tileMaterial(repeatX, repeatY) {
     metalness: 0.0,
     normalScale: new THREE.Vector2(0.9, 0.9),
   });
+  // clones share one image on the GPU; only the repeat differs
   for (const t of [m.map, m.normalMap, m.roughnessMap, m.aoMap]) {
     t.repeat.set(repeatX, repeatY);
     t.needsUpdate = true;
@@ -235,10 +278,9 @@ function tileMaterial(repeatX, repeatY) {
   return underwaterize(m);
 }
 
-const TILE_METRES = 1.0; // one texture repeat covers ~1 m of small mosaic tiles
+const TILE_METRES = 1.0;
 const wallH = POOL.depth + POOL.rim;
 
-// floor
 {
   const g = new THREE.PlaneGeometry(POOL.width, POOL.length);
   const m = new THREE.Mesh(g, tileMaterial(POOL.width / TILE_METRES, POOL.length / TILE_METRES));
@@ -247,7 +289,6 @@ const wallH = POOL.depth + POOL.rim;
   m.receiveShadow = true;
   pool.add(m);
 }
-// walls (facing inwards)
 function wall(w, x, z, rotY) {
   const g = new THREE.PlaneGeometry(w, wallH);
   const m = new THREE.Mesh(g, tileMaterial(w / TILE_METRES, wallH / TILE_METRES));
@@ -271,8 +312,7 @@ wall(POOL.length, POOL.width / 2, 0, -Math.PI / 2);
     polygonOffsetUnits: -2,
   }));
   const lw = 0.25;
-  const laneW = 2.5;
-  const lanes = Math.round(POOL.width / laneW);
+  const lanes = 6;
   const laneSpacing = POOL.width / lanes;
   const lineLen = POOL.length - 4.0;
   for (let i = 0; i < lanes; i++) {
@@ -288,7 +328,6 @@ wall(POOL.length, POOL.width / 2, 0, -Math.PI / 2);
       t.position.set(x, -POOL.depth + 0.002, s * lineLen / 2);
       t.receiveShadow = true;
       pool.add(t);
-      // end-wall target: vertical line + crossbar 0.3 m below the surface
       const v = new THREE.Mesh(new THREE.PlaneGeometry(lw, POOL.depth - 0.3), lineMat);
       v.position.set(x, -POOL.depth + (POOL.depth - 0.3) / 2, s * (POOL.length / 2 - 0.002));
       v.rotation.y = s > 0 ? Math.PI : 0;
@@ -313,7 +352,6 @@ const surfaceMat = new THREE.ShaderMaterial({
     uSunAir: { value: SUN_AIR.clone() },
     uSkyIntensity: { value: 0.85 },
     uDeep: { value: new THREE.Color(0.012, 0.085, 0.11) },
-    uSigmaA: shared.uSigmaA,
   },
   vertexShader: /* glsl */`
     varying vec3 vWorld;
@@ -330,7 +368,6 @@ const surfaceMat = new THREE.ShaderMaterial({
     uniform vec3 uSunAir;
     uniform float uSkyIntensity;
     uniform vec3 uDeep;
-    uniform vec3 uSigmaA;
     varying vec3 vWorld;
 
     vec3 waterNormal(vec2 p) {
@@ -340,7 +377,6 @@ const surfaceMat = new THREE.ShaderMaterial({
       vec3 n = (texture2D(tNormal, a).rgb * 2.0 - 1.0) * 1.0
              + (texture2D(tNormal, b).rgb * 2.0 - 1.0) * 0.6
              + (texture2D(tNormal, c).rgb * 2.0 - 1.0) * 0.25;
-      // texture is tangent space (z up); surface lies in xz with y up
       return normalize(vec3(n.x * 0.32, n.z, n.y * 0.32));
     }
 
@@ -349,20 +385,16 @@ const surfaceMat = new THREE.ShaderMaterial({
       vec3 N = waterNormal(vWorld.xz);
       vec3 col;
       if (cameraPosition.y < 0.0) {
-        // looking up from inside the water
         vec3 Nd = -N;
         vec3 R = refract(V, Nd, ${IOR_WATER.toFixed(3)});
         float cosi = clamp(dot(-V, Nd), 0.0, 1.0);
-        // total internal reflection outside Snell's window: mirror of the deep water
         vec3 mirror = uDeep * (0.55 + 0.45 * cosi);
         if (dot(R, R) < 1e-5) {
           col = mirror;
         } else {
           float cost = clamp(dot(R, N), 0.0, 1.0);
-          // Fresnel (Schlick) for the water->air interface, using the larger angle
           float F = 0.02 + 0.98 * pow(1.0 - cost, 5.0);
           vec3 sky = texture2D(tSky, equirectUv(R)).rgb * uSkyIntensity;
-          // sun seen through the window
           sky += vec3(1.0, 0.95, 0.85) * pow(max(dot(R, uSunAir), 0.0), 900.0) * 60.0;
           col = mix(sky, mirror, F);
         }
@@ -373,31 +405,26 @@ const surfaceMat = new THREE.ShaderMaterial({
     }`,
 });
 {
-  const g = new THREE.PlaneGeometry(POOL.width, POOL.length, 1, 1);
-  const surface = new THREE.Mesh(g, surfaceMat);
+  const surface = new THREE.Mesh(new THREE.PlaneGeometry(POOL.width, POOL.length, 1, 1), surfaceMat);
   surface.rotation.x = -Math.PI / 2;
-  surface.position.y = 0;
   scene.add(surface);
 }
 
-
 // -----------------------------------------------------------------------------
 // Lane ropes: floats strung between the end walls, riding the surface
-// (blue/white, red for the last 5 m at each end, as in competition pools)
 // -----------------------------------------------------------------------------
 const ropeFloats = [];
+let ropeMesh;
 {
   const lanes = 6;
   const spacing = POOL.width / lanes;
-  const pitch = 0.12;                                  // float every 12 cm
+  const pitch = 0.12;
   const n = Math.floor(POOL.length / pitch);
-  const geo = new THREE.CylinderGeometry(0.055, 0.055, 0.1, 14, 1);
+  const geo = new THREE.CylinderGeometry(0.055, 0.055, 0.1, LOW ? 10 : 14, 1);
   geo.rotateX(Math.PI / 2);
   const mat = underwaterize(new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.0 }));
-  const count = (lanes - 1) * n;
-  const mesh = new THREE.InstancedMesh(geo, mat, count);
-  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-  mesh.castShadow = true;
+  ropeMesh = new THREE.InstancedMesh(geo, mat, (lanes - 1) * n);
+  ropeMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
   const blue = new THREE.Color(0.02, 0.12, 0.55), white = new THREE.Color(0.9, 0.9, 0.88), red = new THREE.Color(0.75, 0.05, 0.04);
   let k = 0;
   for (let l = 1; l < lanes; l++) {
@@ -405,49 +432,38 @@ const ropeFloats = [];
     for (let i = 0; i < n; i++) {
       const z = -POOL.length / 2 + pitch * (i + 0.5);
       const fromEnd = Math.min(z + POOL.length / 2, POOL.length / 2 - z);
-      const col = fromEnd < 5 ? red : (Math.floor(i / 4) % 2 ? white : blue);
-      mesh.setColorAt(k, col);
+      ropeMesh.setColorAt(k++, fromEnd < 5 ? red : (Math.floor(i / 4) % 2 ? white : blue));
       ropeFloats.push({ x, z, sag: Math.sin(Math.PI * (i / (n - 1))) });
-      k++;
     }
   }
-  mesh.frustumCulled = false;
-  scene.add(mesh);
-  ropeFloats.mesh = mesh;
+  ropeMesh.frustumCulled = false;
+  scene.add(ropeMesh);
 }
 const _rm = new THREE.Matrix4(), _rq = new THREE.Quaternion(), _re = new THREE.Euler(), _rp = new THREE.Vector3(), _rs = new THREE.Vector3(1, 1, 1);
 function stepRopes(t) {
-  // long, slow surface swell; floats sit half submerged and roll with the slope
-  const m = ropeFloats.mesh;
   for (let i = 0; i < ropeFloats.length; i++) {
     const f = ropeFloats[i];
     const ph = f.z * 0.9 + f.x * 0.3;
     const h = Math.sin(t * 1.1 + ph) * 0.012 + Math.sin(t * 1.7 - f.z * 1.6) * 0.006;
-    const slope = Math.cos(t * 1.1 + ph) * 0.012 * 0.9;
+    const slope = Math.cos(t * 1.1 + ph) * 0.0108;
     _rp.set(f.x + Math.sin(t * 0.35 + f.z * 0.15) * 0.03 * f.sag, -0.01 + h, f.z);
     _re.set(slope * 6, 0, Math.sin(t * 0.9 + ph) * 0.08);
     _rq.setFromEuler(_re);
     _rm.compose(_rp, _rq, _rs);
-    m.setMatrixAt(i, _rm);
+    ropeMesh.setMatrixAt(i, _rm);
   }
-  m.instanceMatrix.needsUpdate = true;
+  ropeMesh.instanceMatrix.needsUpdate = true;
 }
 
 // -----------------------------------------------------------------------------
 // Lights (sunlight is refracted at the surface, so it travels along SUN_WATER)
 // -----------------------------------------------------------------------------
-const hemi = new THREE.HemisphereLight(SKY_COLOR, new THREE.Color(0.03, 0.16, 0.2), 0.75);
-scene.add(hemi);
+scene.add(new THREE.HemisphereLight(SKY_COLOR, new THREE.Color(0.03, 0.16, 0.2), 0.75));
 
 const sun = new THREE.DirectionalLight(SUN_COLOR, SUN_INTENSITY * 0.55);
 sun.castShadow = true;
 sun.shadow.mapSize.set(LOW ? 1024 : 2048, LOW ? 1024 : 2048);
-sun.shadow.camera.left = -2.5;
-sun.shadow.camera.right = 2.5;
-sun.shadow.camera.top = 2.5;
-sun.shadow.camera.bottom = -2.5;
-sun.shadow.camera.near = 0.5;
-sun.shadow.camera.far = 20;
+Object.assign(sun.shadow.camera, { left: -2.5, right: 2.5, top: 2.5, bottom: -2.5, near: 0.5, far: 20 });
 sun.shadow.bias = -0.0004;
 sun.shadow.normalBias = 0.02;
 sun.shadow.radius = 6;
@@ -455,15 +471,34 @@ scene.add(sun);
 scene.add(sun.target);
 
 // -----------------------------------------------------------------------------
-// Vehicle: rigid body that holds station and rights itself
+// Vehicle: a rigid body with thrusters (a small competition AUV, ~22 kg)
+// Body axes: +x starboard (sway), +y up (heave), -z forward (surge).
 // -----------------------------------------------------------------------------
+const VEH = {
+  mass: 22,
+  added: new THREE.Vector3(14, 22, 9),        // hydrodynamic added mass per body axis
+  quad: new THREE.Vector3(85, 95, 55),        // quadratic drag, N/(m/s)^2  -> ~1 m/s top speed
+  lin: 4,                                     // linear drag at low speed
+  thrust: new THREE.Vector3(40, 50, 55),      // max thrust per axis, N (T200-class thrusters)
+  yawTorque: 6,                               // N·m
+  inertia: 2.2,                               // kg·m² incl. added inertia
+  righting: 9,                                // metacentric righting, N·m per rad
+  buoyancy: 0.3,                              // trimmed slightly positive, N
+};
 const vehicle = {
   root: new THREE.Group(),
   pos: VEHICLE_HOME.clone(),
   vel: new THREE.Vector3(),
   quat: new THREE.Quaternion(),
   ang: new THREE.Vector3(),
+  thr: new THREE.Vector3(),                   // smoothed thruster command, -1..1 per axis
+  thrYaw: 0,
+  half: new THREE.Vector3(0.4, 0.25, 0.4),
   radius: VEHICLE_SIZE * 0.55,
+  holdDepth: VEHICLE_HOME.y,
+  holdHeading: 0,
+  home: VEHICLE_HOME.clone(),
+  effort: 0,                                  // for sound
   loaded: false,
 };
 vehicle.root.position.copy(vehicle.pos);
@@ -473,7 +508,6 @@ const draco = new DRACOLoader();
 draco.setDecoderPath('https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/libs/draco/gltf/');
 const gltfLoader = new GLTFLoader();
 gltfLoader.setDRACOLoader(draco);
-gltfLoader.setMeshoptDecoder(MeshoptDecoder);
 
 let modelBytes = { loaded: 0, total: 0 };
 let assetsReady = false;
@@ -481,7 +515,6 @@ manager.onLoad = () => { assetsReady = true; maybeStart(); };
 
 gltfLoader.load(MODEL.file, (gltf) => {
   const model = gltf.scene;
-  // drop embedded cameras/lights from the CAD export
   const junk = [];
   model.traverse((o) => { if (o.isCamera || o.isLight) junk.push(o); });
   junk.forEach((o) => o.parent && o.parent.remove(o));
@@ -502,23 +535,22 @@ gltfLoader.load(MODEL.file, (gltf) => {
 
   if (MODEL.flipX) model.rotation.x = Math.PI;
 
-  // scale to real size and centre on the rigid body's origin
   const box = new THREE.Box3().setFromObject(model);
   const size = box.getSize(new THREE.Vector3());
-  const s = VEHICLE_SIZE / Math.max(size.x, size.y, size.z, 1e-6);
-  model.scale.setScalar(s);
+  model.scale.setScalar(VEHICLE_SIZE / Math.max(size.x, size.y, size.z, 1e-6));
   box.setFromObject(model);
-  const c = box.getCenter(new THREE.Vector3());
-  model.position.sub(c);
+  model.position.sub(box.getCenter(new THREE.Vector3()));
   const sz = box.getSize(new THREE.Vector3());
+  vehicle.half.copy(sz).multiplyScalar(0.5);
   vehicle.radius = Math.max(sz.x, sz.y, sz.z) * 0.5 + 0.05;
   vehicle.root.add(model);
   vehicle.loaded = true;
+  draco.dispose();
   renderer.shadowMap.needsUpdate = true;
   maybeStart();
 }, (e) => {
   modelBytes = { loaded: e.loaded, total: e.total || 0 };
-  const mb = (b) => (b / 1048576).toFixed(0);
+  const mb = (b) => (b / 1048576).toFixed(1);
   if (e.total) {
     ui.progress(e.loaded / e.total, `Loading ${MODEL.name}… ${Math.round(e.loaded / e.total * 100)}% (${mb(e.loaded)} / ${mb(e.total)} MB)`);
   } else {
@@ -529,32 +561,229 @@ gltfLoader.load(MODEL.file, (gltf) => {
   ui.fail('Could not load the 3D model. Check your connection and reload.');
 });
 
-function stepVehicle(dt, t) {
+const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(), _v3 = new THREE.Vector3(), _qi = new THREE.Quaternion();
+const UP = new THREE.Vector3(0, 1, 0);
+const clamp1 = (x) => Math.max(-1, Math.min(1, x));
+const wrapPi = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+
+function vehicleHeading() {
+  _v1.set(0, 0, -1).applyQuaternion(vehicle.quat);
+  return Math.atan2(-_v1.x, -_v1.z);
+}
+
+// cmd: {f, r, u, turn} from the pilot, or null for autonomous station keeping
+function stepVehicle(dt, t, cmd) {
   if (!vehicle.loaded) return;
-  // station keeping (PD towards home) + slow low-frequency current
-  const current = new THREE.Vector3(Math.sin(t * 0.13) * 0.012, Math.sin(t * 0.21 + 1.3) * 0.008, Math.cos(t * 0.17) * 0.012);
-  const toHome = VEHICLE_HOME.clone().add(current).sub(vehicle.pos);
-  const acc = toHome.multiplyScalar(0.55).addScaledVector(vehicle.vel, -1.1);
-  // quadratic drag
-  acc.addScaledVector(vehicle.vel, -2.0 * vehicle.vel.length());
+  const heading = vehicleHeading();
+  _qi.copy(vehicle.quat).invert();
+  let f = 0, r = 0, u = 0, yaw = 0;
+
+  if (cmd) {
+    f = cmd.f; r = cmd.r; u = cmd.u; yaw = cmd.turn;
+    // depth and heading hold when the pilot lets go (like a real AUV autopilot)
+    if (Math.abs(u) < 0.05) u = clamp1((vehicle.holdDepth - vehicle.pos.y) * 2.2 - vehicle.vel.y * 2.0);
+    else vehicle.holdDepth = vehicle.pos.y;
+    if (Math.abs(yaw) < 0.05) yaw = clamp1(-wrapPi(vehicle.holdHeading - heading) * 1.6 + vehicle.ang.y * 0.8);
+    else vehicle.holdHeading = heading;
+  } else {
+    // station keeping: PD on position in world frame, mapped into thruster commands
+    _v2.copy(vehicle.home).sub(vehicle.pos).multiplyScalar(1.6).addScaledVector(vehicle.vel, -2.4);
+    _v2.applyQuaternion(_qi);
+    f = clamp1(-_v2.z * 0.6); r = clamp1(_v2.x * 0.6); u = clamp1(_v2.y * 0.9);
+    yaw = clamp1(-wrapPi(vehicle.holdHeading - heading) * 1.6 + vehicle.ang.y * 0.8);
+  }
+
+  // ESCs and propellers take ~0.15 s to spin up
+  const a = 1 - Math.exp(-dt / 0.15);
+  vehicle.thr.x += (r - vehicle.thr.x) * a;
+  vehicle.thr.y += (u - vehicle.thr.y) * a;
+  vehicle.thr.z += (-f - vehicle.thr.z) * a;
+  vehicle.thrYaw += (yaw - vehicle.thrYaw) * a;
+  vehicle.effort = Math.min(1, vehicle.thr.length() + Math.abs(vehicle.thrYaw) * 0.5);
+
+  // forces in the body frame
+  const vb = _v1.copy(vehicle.vel).applyQuaternion(_qi);
+  const F = _v2.set(
+    vehicle.thr.x * VEH.thrust.x - (VEH.lin + VEH.quad.x * Math.abs(vb.x)) * vb.x,
+    vehicle.thr.y * VEH.thrust.y - (VEH.lin + VEH.quad.y * Math.abs(vb.y)) * vb.y,
+    vehicle.thr.z * VEH.thrust.z - (VEH.lin + VEH.quad.z * Math.abs(vb.z)) * vb.z,
+  );
+  const acc = _v3.set(F.x / (VEH.mass + VEH.added.x), F.y / (VEH.mass + VEH.added.y), F.z / (VEH.mass + VEH.added.z));
+  acc.applyQuaternion(vehicle.quat);
+  acc.y += VEH.buoyancy / (VEH.mass + VEH.added.y);
+  // slow pool circulation
+  acc.x += Math.sin(t * 0.13) * 0.004;
+  acc.z += Math.cos(t * 0.17) * 0.004;
   vehicle.vel.addScaledVector(acc, dt);
   vehicle.pos.addScaledVector(vehicle.vel, dt);
 
-  // self-righting (buoyancy above mass) and yaw hold, with angular drag
-  const qInv = vehicle.quat.clone().invert();
-  const err = new THREE.Quaternion().copy(qInv);
-  if (err.w < 0) { err.x *= -1; err.y *= -1; err.z *= -1; err.w *= -1; }
-  const torque = new THREE.Vector3(err.x, err.y, err.z).multiplyScalar(2.0 * 1.6);
-  torque.addScaledVector(vehicle.ang, -1.4);
-  vehicle.ang.addScaledVector(torque, dt);
+  // torques (world frame)
+  const bodyUp = _v1.set(0, 1, 0).applyQuaternion(vehicle.quat);
+  const torque = _v2.crossVectors(bodyUp, UP).multiplyScalar(VEH.righting);       // righting moment
+  torque.addScaledVector(bodyUp, -vehicle.thrYaw * VEH.yawTorque);                 // yaw thrusters
+  // thrusters sit below the centre of mass: accelerating pitches/rolls the hull a little
+  const bx = _v3.set(1, 0, 0).applyQuaternion(vehicle.quat);
+  torque.addScaledVector(bx, vehicle.thr.z * VEH.thrust.z * 0.02);
+  const bz = _v3.set(0, 0, 1).applyQuaternion(vehicle.quat);
+  torque.addScaledVector(bz, -vehicle.thr.x * VEH.thrust.x * 0.02);
+  // rotational drag
   const w = vehicle.ang;
-  const dq = new THREE.Quaternion(w.x * dt * 0.5, w.y * dt * 0.5, w.z * dt * 0.5, 0).multiply(vehicle.quat);
+  torque.addScaledVector(w, -(1.2 + 2.5 * w.length()));
+  w.addScaledVector(torque, dt / VEH.inertia);
+  const dq = _qi.set(w.x * dt * 0.5, w.y * dt * 0.5, w.z * dt * 0.5, 0).multiply(vehicle.quat);
   vehicle.quat.x += dq.x; vehicle.quat.y += dq.y; vehicle.quat.z += dq.z; vehicle.quat.w += dq.w;
   vehicle.quat.normalize();
+
+  // pool walls, floor and surface
+  const hr = Math.max(vehicle.half.x, vehicle.half.z), hy = vehicle.half.y;
+  const hit = (axis, lo, hi) => {
+    const p = vehicle.pos[axis];
+    if (p < lo || p > hi) {
+      vehicle.pos[axis] = Math.max(lo, Math.min(hi, p));
+      const impact = Math.abs(vehicle.vel[axis]);
+      vehicle.vel[axis] *= -0.2;
+      vehicle.ang.x += (Math.random() - 0.5) * impact * 0.8;
+      vehicle.ang.z += (Math.random() - 0.5) * impact * 0.8;
+      if (impact > 0.15) audio.thud(impact);
+    }
+  };
+  hit('x', -POOL.width / 2 + hr, POOL.width / 2 - hr);
+  hit('z', -POOL.length / 2 + hr, POOL.length / 2 - hr);
+  hit('y', -POOL.depth + hy, -0.06 - hy);
 
   vehicle.root.position.copy(vehicle.pos);
   vehicle.root.quaternion.copy(vehicle.quat);
 }
+
+// -----------------------------------------------------------------------------
+// Input: keyboard, mouse/touch look, wheel, and two touch joysticks
+//   W/S forward/back · A/D sideways · Q/E turn · Space/Shift (or R/F) up/down
+//   V switches between swimming and piloting the vehicle
+// -----------------------------------------------------------------------------
+const keys = {};
+let wheel = 0;
+let control = 'swim';
+const joy = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } };
+
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+  keys[k] = true;
+  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  if (k === 'v' && !e.repeat) setControl(control === 'swim' ? 'pilot' : 'swim');
+  audio.unlock();
+});
+addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
+
+function readInput() {
+  const k = keys;
+  return {
+    f: clamp1(((k.w || k.arrowup) ? 1 : 0) - ((k.s || k.arrowdown) ? 1 : 0) + joy.left.y + wheel),
+    r: clamp1((k.d ? 1 : 0) - (k.a ? 1 : 0) + joy.left.x),
+    u: clamp1(((k[' '] || k.r) ? 1 : 0) - ((k.shift || k.f) ? 1 : 0) + joy.right.y),
+    turn: clamp1(((k.e || k.arrowright) ? 1 : 0) - ((k.q || k.arrowleft) ? 1 : 0) + joy.right.x),
+  };
+}
+
+// chase camera for piloting
+const chase = { yawOff: 0, pitch: 0.28, dist: 2.1, pos: new THREE.Vector3(), target: new THREE.Vector3() };
+
+let look = null;
+canvas.addEventListener('pointerdown', (e) => {
+  audio.unlock();
+  look = { id: e.pointerId, x: e.clientX, y: e.clientY };
+  canvas.setPointerCapture(e.pointerId);
+  canvas.classList.add('is-looking');
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!look || e.pointerId !== look.id) return;
+  const k = e.pointerType === 'touch' ? 0.005 : 0.0028;
+  const dx = (e.clientX - look.x) * k, dy = (e.clientY - look.y) * k;
+  if (control === 'swim') {
+    diver.yaw -= dx;
+    diver.pitch = Math.max(-1.4, Math.min(1.4, diver.pitch - dy));
+  } else {
+    chase.yawOff -= dx;
+    chase.pitch = Math.max(-0.6, Math.min(1.2, chase.pitch + dy));
+  }
+  look.x = e.clientX; look.y = e.clientY;
+});
+const endLook = (e) => { if (look && e.pointerId === look.id) { look = null; canvas.classList.remove('is-looking'); } };
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (control === 'swim') wheel = Math.max(-1.5, Math.min(1.5, wheel - e.deltaY * 0.003));
+  else chase.dist = Math.max(1.0, Math.min(5, chase.dist * Math.exp(e.deltaY * 0.001)));
+}, { passive: false });
+
+// Touch joysticks: left = move (forward/back, sideways), right = turn and up/down
+document.querySelectorAll('[data-joy]').forEach((base) => {
+  const side = base.dataset.joy;
+  const knob = base.querySelector('.joy-knob');
+  let id = null;
+  const set = (e) => {
+    const r = base.getBoundingClientRect();
+    const R = r.width * 0.38;
+    let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const len = Math.hypot(dx, dy);
+    if (len > R) { dx *= R / len; dy *= R / len; }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+    // small dead zone, then a gentle curve for fine control
+    const curve = (v) => { const a = Math.max(0, Math.abs(v) - 0.12) / 0.88; return Math.sign(v) * a * a * 0.4 + Math.sign(v) * a * 0.6; };
+    joy[side].x = curve(dx / R);
+    joy[side].y = curve(-dy / R);
+  };
+  base.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    audio.unlock();
+    id = e.pointerId;
+    base.setPointerCapture(id);
+    base.classList.add('is-active');
+    set(e);
+  });
+  base.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });
+  const end = (e) => {
+    if (e.pointerId !== id) return;
+    id = null;
+    joy[side].x = joy[side].y = 0;
+    knob.style.transform = '';
+    base.classList.remove('is-active');
+  };
+  base.addEventListener('pointerup', end);
+  base.addEventListener('pointercancel', end);
+});
+
+const pilotBtn = document.getElementById('pilotToggle');
+function setControl(next) {
+  if (next === control || !vehicle.loaded) return;
+  control = next;
+  document.body.dataset.control = control;
+  if (pilotBtn) {
+    pilotBtn.textContent = control === 'pilot' ? 'Swim' : 'Pilot vehicle';
+    pilotBtn.setAttribute('aria-pressed', control === 'pilot' ? 'true' : 'false');
+  }
+  if (control === 'pilot') {
+    vehicle.holdDepth = vehicle.pos.y;
+    vehicle.holdHeading = vehicleHeading();
+    // start the chase camera where the diver's eyes are, so the switch is seamless
+    chase.pos.copy(camera.position);
+    chase.yawOff = wrapPi(diver.yawS - vehicleHeading());
+    chase.dist = Math.max(1.2, Math.min(3.5, camera.position.distanceTo(vehicle.pos)));
+    chase.pitch = 0.28;
+  } else {
+    // the diver takes over at the camera; the vehicle holds station where it is
+    vehicle.home.copy(vehicle.pos);
+    vehicle.holdHeading = vehicleHeading();
+    diver.pos.copy(camera.position);
+    diver.vel.set(0, 0, 0);
+    const d = camera.getWorldDirection(_v1);
+    diver.yaw = diver.yawS = Math.atan2(-d.x, -d.z);
+    diver.pitch = diver.pitchS = Math.asin(Math.max(-1, Math.min(1, d.y)));
+  }
+}
+if (pilotBtn) pilotBtn.addEventListener('click', () => { audio.unlock(); setControl(control === 'swim' ? 'pilot' : 'swim'); });
 
 // -----------------------------------------------------------------------------
 // Diver: first-person swimmer with mass, drag, fin kicks and breathing
@@ -563,92 +792,53 @@ const diver = {
   pos: new THREE.Vector3(0.45, -1.4, 1.55),
   vel: new THREE.Vector3(),
   yaw: 0.22, pitch: -0.06,
-  yawS: 0.22, pitchS: -0.06,         // smoothed head orientation
+  yawS: 0.22, pitchS: -0.06,
   kick: 0,
   radius: 0.32,
   breath: 0,
+  mass: 95,                   // diver + kit + added mass
 };
-const keys = {};
-const touch = { f: 0, u: 0 };
-let wheel = 0;
-
-addEventListener('keydown', (e) => {
-  const k = e.key.toLowerCase();
-  keys[k] = true;
-  if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
-});
-addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
-addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-
-let look = null;
-canvas.addEventListener('pointerdown', (e) => {
-  look = { id: e.pointerId, x: e.clientX, y: e.clientY };
-  canvas.setPointerCapture(e.pointerId);
-  canvas.classList.add('is-looking');
-});
-canvas.addEventListener('pointermove', (e) => {
-  if (!look || e.pointerId !== look.id) return;
-  const k = e.pointerType === 'touch' ? 0.005 : 0.0028;
-  diver.yaw -= (e.clientX - look.x) * k;
-  diver.pitch = Math.max(-1.4, Math.min(1.4, diver.pitch - (e.clientY - look.y) * k));
-  look.x = e.clientX; look.y = e.clientY;
-});
-const endLook = (e) => { if (look && e.pointerId === look.id) { look = null; canvas.classList.remove('is-looking'); } };
-canvas.addEventListener('pointerup', endLook);
-canvas.addEventListener('pointercancel', endLook);
-canvas.addEventListener('wheel', (e) => {
-  e.preventDefault();
-  wheel = Math.max(-1.5, Math.min(1.5, wheel - e.deltaY * 0.003));
-}, { passive: false });
-document.querySelectorAll('[data-swim]').forEach((b) => {
-  const [axis, dir] = b.dataset.swim.split(':');
-  const on = (e) => { e.preventDefault(); touch[axis] = Number(dir); b.classList.add('is-pressed'); };
-  const off = () => { touch[axis] = 0; b.classList.remove('is-pressed'); };
-  b.addEventListener('pointerdown', on);
-  b.addEventListener('pointerup', off);
-  b.addEventListener('pointercancel', off);
-  b.addEventListener('pointerleave', off);
-});
-
 const fwd = new THREE.Vector3(), right = new THREE.Vector3(), thrust = new THREE.Vector3();
-const BREATH_PERIOD = 5.2;            // seconds per breath
-const EXHALE_START = 2.6;             // exhale during the second half
+const BREATH_PERIOD = 5.2;
+const EXHALE_START = 2.6;
+let lastBreathPhase = 0;
 
-function stepDiver(dt, t) {
-  const f = ((keys.w || keys.arrowup) ? 1 : 0) - ((keys.s || keys.arrowdown) ? 1 : 0) + touch.f + wheel;
-  const r = ((keys.d || keys.arrowright) ? 1 : 0) - ((keys.a || keys.arrowleft) ? 1 : 0);
-  const u = ((keys[' '] || keys.e) ? 1 : 0) - ((keys.shift || keys.q || keys.c) ? 1 : 0) + touch.u;
+function stepDiver(dt, t, inp) {
+  const swimming = control === 'swim';
+  const f = swimming ? inp.f : 0, r = swimming ? inp.r : 0, u = swimming ? inp.u : 0;
   wheel *= Math.exp(-dt * 2.5);
+  if (swimming) diver.yaw -= inp.turn * 1.5 * dt;
 
-  // smoothed head turn: a real head has inertia
   const a = 1 - Math.exp(-dt * 14);
   diver.yawS += (diver.yaw - diver.yawS) * a;
   diver.pitchS += (diver.pitch - diver.pitchS) * a;
 
   fwd.set(-Math.sin(diver.yawS) * Math.cos(diver.pitchS), Math.sin(diver.pitchS), -Math.cos(diver.yawS) * Math.cos(diver.pitchS));
   right.set(Math.cos(diver.yawS), 0, -Math.sin(diver.yawS));
-  thrust.set(0, 0, 0).addScaledVector(fwd, f).addScaledVector(right, r * 0.6);
-  thrust.y += u * 0.7;
+  thrust.set(0, 0, 0).addScaledVector(fwd, f).addScaledVector(right, r * 0.8);
+  thrust.y += u * 0.75;
   const effort = Math.min(1, thrust.length());
   if (thrust.lengthSq() > 1) thrust.normalize();
 
-  // fin kicks: thrust comes in pulses (~1.1 Hz flutter kick)
   if (effort > 0.01) diver.kick += dt * Math.PI * 2 * 1.1;
   const pulse = 0.55 + 0.9 * Math.max(0, Math.sin(diver.kick));
-  const ACCEL = 1.35;                                 // m/s² at full effort
-  const acc = thrust.multiplyScalar(ACCEL * pulse);
+  const acc = thrust.multiplyScalar(1.35 * pulse);
 
-  // breathing buoyancy: lungs full -> slightly buoyant
-  diver.breath = (t % BREATH_PERIOD) / BREATH_PERIOD;
+  // breathing: lungs full -> slightly buoyant
+  const phase = t % BREATH_PERIOD;
+  diver.breath = phase / BREATH_PERIOD;
   acc.y += Math.sin(diver.breath * Math.PI * 2) * 0.035;
+  if (swimming) {
+    if (phase < lastBreathPhase) audio.inhale();
+    if (lastBreathPhase < EXHALE_START && phase >= EXHALE_START) audio.exhale();
+  }
+  lastBreathPhase = phase;
 
-  // water drag: linear + quadratic
   const sp = diver.vel.length();
   acc.addScaledVector(diver.vel, -0.55 - 1.25 * sp);
   diver.vel.addScaledVector(acc, dt);
   diver.pos.addScaledVector(diver.vel, dt);
 
-  // pool walls, floor, and keep the head under the surface
   const m = diver.radius;
   const lim = (v, lo, hi, axis) => {
     if (v < lo) { diver.vel[axis] = Math.abs(diver.vel[axis]) * 0.15; return lo; }
@@ -659,50 +849,61 @@ function stepDiver(dt, t) {
   diver.pos.z = lim(diver.pos.z, -POOL.length / 2 + m, POOL.length / 2 - m, 'z');
   diver.pos.y = lim(diver.pos.y, -POOL.depth + m, -0.22, 'y');
 
-  // contact with the vehicle: momentum exchange (diver is far heavier)
-  if (vehicle.loaded) {
-    const d = diver.pos.clone().sub(vehicle.pos);
+  // contact with the vehicle: impulse between two masses (restitution 0.15)
+  if (swimming && vehicle.loaded) {
+    const d = _v1.copy(diver.pos).sub(vehicle.pos);
     const dist = d.length();
-    const minD = vehicle.radius + diver.radius;
+    const minD = vehicle.radius * 0.85 + diver.radius;
     if (dist < minD && dist > 1e-4) {
       const n = d.divideScalar(dist);
       diver.pos.addScaledVector(n, minD - dist);
-      const rel = diver.vel.clone().sub(vehicle.vel).dot(n);
+      const rel = _v2.copy(diver.vel).sub(vehicle.vel).dot(n);
       if (rel < 0) {
-        const J = -rel * 1.4;
-        vehicle.vel.addScaledVector(n, -J * 0.85);
-        diver.vel.addScaledVector(n, J * 0.15);
-        // off-centre push makes it rotate
-        const lever = new THREE.Vector3().crossVectors(n.clone().negate(), new THREE.Vector3(0, 1, 0));
-        vehicle.ang.addScaledVector(lever, J * 0.9);
-        vehicle.ang.x += (Math.random() - 0.5) * J * 0.6;
+        const mV = VEH.mass + VEH.added.z;
+        const J = -(1.15 * rel) / (1 / diver.mass + 1 / mV);
+        diver.vel.addScaledVector(n, J / diver.mass);
+        vehicle.vel.addScaledVector(n, -J / mV);
+        // the frame is not a sphere: an off-centre knock adds a little spin
+        vehicle.ang.x += (Math.random() - 0.5) * J * 0.04;
+        vehicle.ang.y += (Math.random() - 0.5) * J * 0.06;
+        vehicle.ang.z += (Math.random() - 0.5) * J * 0.04;
+        if (-rel > 0.12) audio.thud(-rel);
       }
     }
   }
 
-  // camera: head bob from kicking, tiny breathing rise
-  const bob = Math.min(1, sp / 0.7);
-  camera.position.copy(diver.pos);
-  camera.position.y += Math.sin(diver.kick * 2) * 0.012 * bob;
-  camera.rotation.order = 'YXZ';
-  camera.rotation.set(diver.pitchS + Math.sin(diver.kick * 2 + 0.6) * 0.006 * bob, diver.yawS, Math.sin(diver.kick) * 0.012 * bob);
+  if (swimming) {
+    const bob = Math.min(1, sp / 0.7);
+    camera.position.copy(diver.pos);
+    camera.position.y += Math.sin(diver.kick * 2) * 0.012 * bob;
+    camera.rotation.set(diver.pitchS + Math.sin(diver.kick * 2 + 0.6) * 0.006 * bob, diver.yawS, Math.sin(diver.kick) * 0.012 * bob);
 
-  // exhaled bubbles
-  if (diver.breath * BREATH_PERIOD > EXHALE_START) {
-    const strength = 1 - (diver.breath * BREATH_PERIOD - EXHALE_START) / (BREATH_PERIOD - EXHALE_START);
-    bubbleAccumulator += dt * 70 * (0.3 + strength);
-    while (bubbleAccumulator > 1) {
-      bubbleAccumulator -= 1;
-      spawnBubble();
+    if (phase > EXHALE_START) {
+      const strength = 1 - (phase - EXHALE_START) / (BREATH_PERIOD - EXHALE_START);
+      bubbleAccumulator += dt * 70 * (0.3 + strength);
+      while (bubbleAccumulator > 1) { bubbleAccumulator -= 1; spawnBubble(); }
     }
   }
+}
+
+function stepChaseCamera(dt) {
+  const h = vehicleHeading() + chase.yawOff;
+  const cp = Math.cos(chase.pitch), sp = Math.sin(chase.pitch);
+  chase.target.copy(vehicle.pos);
+  const want = _v1.set(Math.sin(h) * cp, sp, Math.cos(h) * cp).multiplyScalar(chase.dist).add(vehicle.pos);
+  // keep the camera in the water and inside the pool
+  want.x = Math.max(-POOL.width / 2 + 0.15, Math.min(POOL.width / 2 - 0.15, want.x));
+  want.z = Math.max(-POOL.length / 2 + 0.15, Math.min(POOL.length / 2 - 0.15, want.z));
+  want.y = Math.max(-POOL.depth + 0.15, Math.min(-0.12, want.y));
+  chase.pos.lerp(want, 1 - Math.exp(-dt * 4));
+  camera.position.copy(chase.pos);
+  camera.lookAt(chase.target);
 }
 
 // -----------------------------------------------------------------------------
 // Bubbles: rise at terminal velocity, wobble, grow as pressure drops
 // -----------------------------------------------------------------------------
-const MAX_BUBBLES = 420;
-const bubbleGeo = new THREE.IcosahedronGeometry(1, 2);
+const MAX_BUBBLES = LOW ? 240 : 420;
 const bubbleMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
@@ -723,15 +924,13 @@ const bubbleMat = new THREE.ShaderMaterial({
     void main() {
       vec3 n = normalize(vN);
       float ndv = clamp(dot(n, vV), 0.0, 1.0);
-      // air bubble in water: total internal reflection makes the rim bright, centre clear
       float rim = pow(1.0 - ndv, 2.2);
       float spec = pow(max(dot(reflect(-vV, n), uSunW), 0.0), 60.0);
       vec3 col = vec3(0.75, 0.92, 1.0) * rim * 1.4 + vec3(1.0) * spec * 3.0;
-      float alpha = clamp(rim * 0.95 + spec, 0.0, 1.0);
-      gl_FragColor = vec4(col, alpha);
+      gl_FragColor = vec4(col, clamp(rim * 0.95 + spec, 0.0, 1.0));
     }`,
 });
-const bubbles = new THREE.InstancedMesh(bubbleGeo, bubbleMat, MAX_BUBBLES);
+const bubbles = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, LOW ? 1 : 2), bubbleMat, MAX_BUBBLES);
 bubbles.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
 bubbles.frustumCulled = false;
 bubbles.count = 0;
@@ -742,39 +941,35 @@ const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new THREE.Vect
 
 function spawnBubble() {
   if (bubbleState.length >= MAX_BUBBLES) bubbleState.shift();
-  // regulator exhaust sits below the mouth, venting to both cheeks
   const side = Math.random() < 0.5 ? -1 : 1;
   const p = diver.pos.clone()
     .addScaledVector(right, side * (0.13 + Math.random() * 0.05))
-    .add(new THREE.Vector3(0, -0.12 + Math.random() * 0.03, 0))
+    .add(_v3.set(0, -0.12 + Math.random() * 0.03, 0))
     .addScaledVector(fwd, -0.14);
   const r0 = 0.0015 + Math.pow(Math.random(), 2.2) * 0.009;
   bubbleState.push({
     p, y0: p.y, r0,
-    v: new THREE.Vector3(side * 0.04 + (Math.random() - 0.5) * 0.04, 0.05, (Math.random() - 0.5) * 0.04).add(diver.vel.clone().multiplyScalar(0.3)),
+    v: new THREE.Vector3(side * 0.04 + (Math.random() - 0.5) * 0.04, 0.05, (Math.random() - 0.5) * 0.04).addScaledVector(diver.vel, 0.3),
     ph: Math.random() * 6.28,
   });
+  audio.bubble(r0, side);
 }
 
 function stepBubbles(dt, t) {
-  let n = 0;
   for (let i = bubbleState.length - 1; i >= 0; i--) {
     const b = bubbleState[i];
-    // bigger bubbles rise faster (roughly 0.15-0.35 m/s for mm-scale bubbles)
     const vt = 0.14 + b.r0 * 24;
     b.v.y += (vt - b.v.y) * Math.min(1, dt * 4);
     b.v.x *= Math.exp(-dt * 2); b.v.z *= Math.exp(-dt * 2);
     b.p.addScaledVector(b.v, dt);
-    // zig-zag wobble of rising bubbles
     b.p.x += Math.sin(t * 9 + b.ph) * 0.0009 * (b.r0 * 300);
     b.p.z += Math.cos(t * 7.3 + b.ph) * 0.0009 * (b.r0 * 300);
-    if (b.p.y > -0.01) { bubbleState.splice(i, 1); continue; }
+    if (b.p.y > -0.01) bubbleState.splice(i, 1);
   }
+  let n = 0;
   for (const b of bubbleState) {
-    // pressure: ~10% volume increase per metre of ascent -> radius ~ cube root
-    const grow = Math.cbrt(1 + 0.1 * (b.p.y - b.y0));
-    const r = b.r0 * grow;
-    _s.set(r, r * (0.85 + 0.1 * Math.sin(t * 20 + b.ph)), r);   // slight flattening as it rises
+    const r = b.r0 * Math.cbrt(1 + 0.1 * (b.p.y - b.y0));   // ~10% more volume per metre risen
+    _s.set(r, r * (0.85 + 0.1 * Math.sin(t * 20 + b.ph)), r);
     _m.compose(b.p, _q, _s);
     bubbles.setMatrixAt(n++, _m);
   }
@@ -802,12 +997,7 @@ const pMat = new THREE.ShaderMaterial({
   transparent: true,
   depthWrite: false,
   blending: THREE.AdditiveBlending,
-  uniforms: {
-    uTime: shared.uTime,
-    uBox: { value: PBOX },
-    uScale: { value: 1 },
-    uSunW: shared.uSunW,
-  },
+  uniforms: { uTime: shared.uTime, uBox: { value: PBOX }, uScale: { value: 1 } },
   vertexShader: /* glsl */`
     attribute float seed;
     uniform float uTime;
@@ -817,15 +1007,13 @@ const pMat = new THREE.ShaderMaterial({
     void main() {
       vec3 drift = vec3(0.0, uTime * 0.006 * (seed - 0.3), 0.0)
                  + 0.04 * vec3(sin(uTime * 0.31 + seed * 61.0), sin(uTime * 0.23 + seed * 17.0), cos(uTime * 0.27 + seed * 37.0));
-      // wrap the box around the camera so particles are everywhere you swim
       vec3 p = position + drift;
       p = cameraPosition + mod(p - cameraPosition + uBox * 0.5, uBox) - uBox * 0.5;
       float above = step(p.y, -0.02);
       vec4 mv = viewMatrix * vec4(p, 1.0);
       float dist = -mv.z;
-      float size = (0.0012 + seed * 0.0026);              // 1-4 mm specks
+      float size = 0.0012 + seed * 0.0026;
       gl_PointSize = clamp(size * uScale / dist, 0.0, 6.0);
-      // fade at the edges of the wrap box and very close to the lens
       float edge = 1.0 - smoothstep(uBox * 0.32, uBox * 0.5, length(p - cameraPosition));
       vFade = edge * smoothstep(0.06, 0.25, dist) * above;
       gl_Position = projectionMatrix * mv;
@@ -833,9 +1021,7 @@ const pMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */`
     varying float vFade;
     void main() {
-      vec2 c = gl_PointCoord - 0.5;
-      float d = length(c);
-      float a = smoothstep(0.5, 0.0, d);
+      float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5));
       gl_FragColor = vec4(vec3(0.75, 0.9, 0.95) * a * 0.55 * vFade, 1.0);
     }`,
 });
@@ -852,10 +1038,11 @@ const sceneRT = new THREE.WebGLRenderTarget(1, 1, {
   depthTexture: new THREE.DepthTexture(1, 1),
 });
 
-const VolumeShader = {
+const volumeMat = new THREE.ShaderMaterial({
   uniforms: {
     tColor: { value: sceneRT.texture },
     tDepth: { value: sceneRT.depthTexture },
+    tCaustic: shared.tCaustic,
     uProjInv: { value: new THREE.Matrix4() },
     uViewInv: { value: new THREE.Matrix4() },
     uCam: { value: new THREE.Vector3() },
@@ -864,9 +1051,8 @@ const VolumeShader = {
     uSunW: shared.uSunW,
     uSun: { value: new THREE.Vector3(SUN_COLOR.r, SUN_COLOR.g, SUN_COLOR.b).multiplyScalar(SUN_INTENSITY) },
     uSky: { value: new THREE.Vector3(SKY_COLOR.r, SKY_COLOR.g, SKY_COLOR.b).multiplyScalar(0.9) },
-    uTime: shared.uTime,
     uFrame: { value: 0 },
-    uSteps: { value: LOW ? 14 : 28 },
+    uSteps: { value: LOW ? 14 : 24 },
     uCausticScale: shared.uCausticScale,
   },
   vertexShader: /* glsl */`
@@ -876,6 +1062,7 @@ const VolumeShader = {
     precision highp float;
     uniform sampler2D tColor;
     uniform sampler2D tDepth;
+    uniform sampler2D tCaustic;
     uniform mat4 uProjInv;
     uniform mat4 uViewInv;
     uniform vec3 uCam;
@@ -884,28 +1071,25 @@ const VolumeShader = {
     uniform vec3 uSunW;
     uniform vec3 uSun;
     uniform vec3 uSky;
-    uniform float uTime;
     uniform float uFrame;
     uniform int uSteps;
     uniform float uCausticScale;
     varying vec2 vUv;
-    ${CAUSTIC_GLSL}
     const float PI = 3.14159265;
 
     float hg(float c, float g) {
       float g2 = g * g;
       return (1.0 - g2) / (4.0 * PI * pow(1.0 + g2 - 2.0 * g * c, 1.5));
     }
-    // interleaved gradient noise: decorrelated per pixel and per frame (no banding)
     float ign(vec2 p) {
       p += uFrame * 5.588238;
       return fract(52.9829189 * fract(0.06711056 * p.x + 0.00583715 * p.y));
     }
-    // soft, low-frequency light pattern: what the sun shafts are made of
+    // sun shafts: the surface's focusing pattern, blurred (coarse mip), seen along the ray
     float shaft(vec3 p) {
       float d = max(0.0, -p.y);
       vec2 q = (p.xz + uSunW.xz / max(uSunW.y, 0.25) * d) * uCausticScale * 0.55;
-      float c = causticAt(q, uTime * 0.4);
+      float c = textureLod(tCaustic, q, 3.0).g * 4.0;
       return mix(0.55, 0.35 + c * 2.2, exp(-d * 0.12));
     }
 
@@ -921,7 +1105,6 @@ const VolumeShader = {
       if (z >= 1.0) dist = 40.0;
 
       vec3 sigT = uSigmaA + uSigmaS;
-      // in-water path from the camera; if the ray leaves the water (through the surface) stop there
       float inWater = dist;
       if (rd.y > 0.0) inWater = min(dist, (0.0 - uCam.y) / rd.y);
       inWater = min(inWater, 40.0);
@@ -941,33 +1124,200 @@ const VolumeShader = {
         float depth = max(0.0, -p.y);
         vec3 sunHere = uSun * exp(-sigT * depth / max(uSunW.y, 0.25)) * shaft(p);
         vec3 skyHere = uSky * exp(-sigT * depth);
-        vec3 Ti = exp(-sigT * s);
-        L += (sunHere * phase + skyHere * isoPhase) * uSigmaS * Ti * stepL;
+        L += (sunHere * phase + skyHere * isoPhase) * uSigmaS * exp(-sigT * s) * stepL;
       }
-      vec3 T = exp(-sigT * inWater);
-      gl_FragColor = vec4(col * T + L * 4.0 * PI * 0.35, 1.0);
+      gl_FragColor = vec4(col * exp(-sigT * inWater) + L * 4.0 * PI * 0.35, 1.0);
     }`,
-};
+});
 
 const composer = new EffectComposer(renderer);
-// pass a ShaderMaterial so uniforms are shared, not cloned (render-target textures cannot be cloned)
-const volumePass = new ShaderPass(new THREE.ShaderMaterial(VolumeShader));
+// a ShaderMaterial keeps uniforms shared, not cloned (render-target textures cannot be cloned)
+const volumePass = new ShaderPass(volumeMat);
 composer.addPass(volumePass);
-const bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), LOW ? 0.25 : 0.35, 0.65, 1.15);
-composer.addPass(bloom);
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), LOW ? 0.25 : 0.35, 0.65, 1.15));
 composer.addPass(new OutputPass());
+// no MSAA on small devices: FXAA after tone mapping keeps edges clean for a fraction of the cost
+let fxaa = null;
+if (LOW) { fxaa = new ShaderPass(FXAAShader); composer.addPass(fxaa); }
 
-function resize() {
+function applySize() {
   const w = window.innerWidth, h = window.innerHeight;
+  renderer.setPixelRatio(dpr);
   renderer.setSize(w, h);
+  composer.setPixelRatio(dpr);
   composer.setSize(w, h);
-  sceneRT.setSize(Math.floor(w * DPR), Math.floor(h * DPR));
+  sceneRT.setSize(Math.max(1, Math.floor(w * dpr)), Math.max(1, Math.floor(h * dpr)));
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
-  pMat.uniforms.uScale.value = (h * DPR) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  pMat.uniforms.uScale.value = (h * dpr) / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+  if (fxaa) fxaa.material.uniforms.resolution.value.set(1 / (w * dpr), 1 / (h * dpr));
 }
-addEventListener('resize', resize);
-resize();
+addEventListener('resize', applySize);
+applySize();
+
+// Keep the frame rate smooth: lower the internal resolution when frames run long,
+// raise it again when there is headroom. Effects stay on; only pixel count changes.
+const perf = { acc: 0, n: 0, last: 0, cooldown: 2 };
+function adaptResolution(dt, now) {
+  perf.acc += dt; perf.n++;
+  if (now - perf.last < 1000) return;
+  const avg = (perf.acc / perf.n) * 1000;
+  perf.acc = 0; perf.n = 0; perf.last = now;
+  if (perf.cooldown > 0) { perf.cooldown--; return; }
+  let next = dpr;
+  if (avg > 22 && dpr > DPR_MIN) next = Math.max(DPR_MIN, dpr * 0.85);
+  else if (avg < 17.5 && dpr < DPR_MAX) next = Math.min(DPR_MAX, dpr * 1.1);
+  if (Math.abs(next - dpr) > 0.02) {
+    dpr = next;
+    applySize();
+    perf.cooldown = 2;
+  }
+}
+
+// -----------------------------------------------------------------------------
+// Sound (Web Audio, synthesised; starts on the first tap or key press)
+// -----------------------------------------------------------------------------
+const audio = (() => {
+  const soundBtn = document.getElementById('soundToggle');
+  let on = localStorage.getItem('dive-sound') !== 'off';
+  let ctx = null, master, noise, brown, thrGain, thrOsc, thrFilter;
+  let lastBlip = 0;
+
+  const paint = () => {
+    if (!soundBtn) return;
+    soundBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    soundBtn.querySelector('.chip-label').textContent = on ? 'Sound on' : 'Sound off';
+  };
+  paint();
+
+  function buffer(kind) {
+    const len = ctx.sampleRate * 3;
+    const b = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const w = Math.random() * 2 - 1;
+      if (kind === 'brown') { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+    }
+    return b;
+  }
+  function loop(buf) {
+    const s = ctx.createBufferSource();
+    s.buffer = buf; s.loop = true; s.start();
+    return s;
+  }
+  function build() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    ctx = new AC();
+    noise = buffer('white');
+    brown = buffer('brown');
+    // underwater, high frequencies are muffled
+    const muffle = ctx.createBiquadFilter();
+    muffle.type = 'lowpass'; muffle.frequency.value = 5200;
+    master = ctx.createGain(); master.gain.value = 0.9;
+    master.connect(muffle).connect(ctx.destination);
+
+    // ambience: deep pressure rumble, slowly swelling, plus the faint hiss of the pool pump
+    const amb = loop(brown);
+    const ambF = ctx.createBiquadFilter(); ambF.type = 'lowpass'; ambF.frequency.value = 320;
+    const ambG = ctx.createGain(); ambG.gain.value = 0.32;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 0.06;
+    const lfoG = ctx.createGain(); lfoG.gain.value = 0.1;
+    lfo.connect(lfoG).connect(ambG.gain); lfo.start();
+    amb.connect(ambF).connect(ambG).connect(master);
+    const pump = loop(noise);
+    const pumpF = ctx.createBiquadFilter(); pumpF.type = 'bandpass'; pumpF.frequency.value = 900; pumpF.Q.value = 0.8;
+    const pumpG = ctx.createGain(); pumpG.gain.value = 0.012;
+    pump.connect(pumpF).connect(pumpG).connect(master);
+
+    // thrusters: brushless motor whine + prop wash
+    thrOsc = ctx.createOscillator(); thrOsc.type = 'sawtooth'; thrOsc.frequency.value = 140;
+    thrFilter = ctx.createBiquadFilter(); thrFilter.type = 'lowpass'; thrFilter.frequency.value = 900; thrFilter.Q.value = 2;
+    const wash = loop(noise);
+    const washF = ctx.createBiquadFilter(); washF.type = 'bandpass'; washF.frequency.value = 600; washF.Q.value = 0.7;
+    const washG = ctx.createGain(); washG.gain.value = 0.5;
+    thrGain = ctx.createGain(); thrGain.gain.value = 0;
+    thrOsc.connect(thrFilter).connect(thrGain);
+    wash.connect(washF).connect(washG).connect(thrGain);
+    thrGain.connect(master);
+    thrOsc.start();
+    return true;
+  }
+  function env(src, filterType, freq, q, peak, attack, hold, release, pan = 0) {
+    const t = ctx.currentTime;
+    const f = ctx.createBiquadFilter(); f.type = filterType; f.frequency.value = freq; f.Q.value = q;
+    const g = ctx.createGain(); g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.setValueAtTime(peak, t + attack + hold);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + hold + release);
+    const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (p) { p.pan.value = pan; src.connect(f).connect(g).connect(p).connect(master); } else src.connect(f).connect(g).connect(master);
+    src.start(t, Math.random() * 2);
+    src.stop(t + attack + hold + release + 0.05);
+  }
+  const ready = () => on && ctx && ctx.state === 'running';
+
+  return {
+    unlock() {
+      if (!on) return;
+      if (!ctx && !build()) return;
+      if (ctx.state === 'suspended') ctx.resume();
+    },
+    toggle() {
+      on = !on;
+      localStorage.setItem('dive-sound', on ? 'on' : 'off');
+      paint();
+      if (on) this.unlock(); else if (ctx) ctx.suspend();
+    },
+    // regulator demand valve: a hiss while breathing in
+    inhale() {
+      if (!ready()) return;
+      const s = ctx.createBufferSource(); s.buffer = noise;
+      env(s, 'bandpass', 3200, 0.9, 0.07, 0.35, 1.0, 0.5);
+    },
+    // exhaust: low gurgle as the breath leaves the regulator
+    exhale() {
+      if (!ready()) return;
+      const s = ctx.createBufferSource(); s.buffer = brown;
+      env(s, 'bandpass', 260, 1.2, 0.55, 0.12, 0.9, 1.3);
+    },
+    // a bubble rings at its Minnaert frequency (~3.26 / radius Hz) and chirps upward
+    bubble(r, side) {
+      if (!ready()) return;
+      const now = ctx.currentTime;
+      if (now - lastBlip < 0.018 || Math.random() > 0.45) return;
+      lastBlip = now;
+      const f0 = Math.min(3400, Math.max(500, 3.26 / r)) * (0.9 + Math.random() * 0.2);
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(f0, now);
+      o.frequency.exponentialRampToValueAtTime(f0 * 1.25, now + 0.06);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, now);
+      g.gain.linearRampToValueAtTime(0.025 + Math.random() * 0.04, now + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.05 + Math.random() * 0.05);
+      const p = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (p) { p.pan.value = side * 0.6; o.connect(g).connect(p).connect(master); } else o.connect(g).connect(master);
+      o.start(now); o.stop(now + 0.12);
+    },
+    thud(impact) {
+      if (!ready()) return;
+      const s = ctx.createBufferSource(); s.buffer = brown;
+      env(s, 'lowpass', 180, 0.7, Math.min(0.8, impact * 1.6), 0.005, 0.02, 0.35);
+    },
+    // thruster level follows the real thrust command, fading with distance
+    update(level, dist) {
+      if (!ctx) return;
+      const t = ctx.currentTime;
+      const g = ready() ? 0.16 * Math.pow(level, 1.2) / (1 + dist * 0.5) : 0;
+      thrGain.gain.setTargetAtTime(g, t, 0.08);
+      thrOsc.frequency.setTargetAtTime(120 + 520 * level, t, 0.1);
+      thrFilter.frequency.setTargetAtTime(500 + 1500 * level, t, 0.1);
+    },
+  };
+})();
+const soundBtn = document.getElementById('soundToggle');
+if (soundBtn) soundBtn.addEventListener('click', () => audio.toggle());
 
 // -----------------------------------------------------------------------------
 // Loop
@@ -980,6 +1330,7 @@ const clock0 = performance.now();
 function maybeStart() {
   if (started || !assetsReady || !vehicle.loaded) return;
   started = true;
+  vehicle.holdHeading = vehicleHeading();
   ui.progress(1, 'Ready');
   setTimeout(() => ui.done(), 250);
   renderer.setAnimationLoop(loop);
@@ -992,31 +1343,38 @@ function loop() {
   const t = (now - clock0) / 1000;
   shared.uTime.value = t;
 
-  stepDiver(dt, t);
-  stepVehicle(dt, t);
+  const inp = readInput();
+  stepDiver(dt, t, inp);
+  stepVehicle(dt, t, control === 'pilot' ? inp : null);
+  if (control === 'pilot') stepChaseCamera(dt);
   stepBubbles(dt, t);
   stepRopes(t);
+  audio.update(vehicle.effort, camera.position.distanceTo(vehicle.pos));
 
-  // sun follows the vehicle so its shadow stays sharp where it matters
   sun.target.position.copy(vehicle.pos);
   sun.position.copy(vehicle.pos).addScaledVector(SUN_WATER, 8);
-  if (frame % 3 === 0) renderer.shadowMap.needsUpdate = true;
+  if (frame % (control === 'pilot' ? 2 : 3) === 0) renderer.shadowMap.needsUpdate = true;
+
+  // caustics texture for this frame
+  causticQuad.material.uniforms.uTime.value = t;
+  renderer.setRenderTarget(causticRT);
+  causticQuad.render(renderer);
 
   camera.updateMatrixWorld();
-  volumePass.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse);
-  volumePass.uniforms.uViewInv.value.copy(camera.matrixWorld);
-  volumePass.uniforms.uCam.value.copy(camera.position);
-  volumePass.uniforms.uFrame.value = frame % 64;
+  volumeMat.uniforms.uProjInv.value.copy(camera.projectionMatrixInverse);
+  volumeMat.uniforms.uViewInv.value.copy(camera.matrixWorld);
+  volumeMat.uniforms.uCam.value.copy(camera.position);
+  volumeMat.uniforms.uFrame.value = frame % 64;
 
   renderer.setRenderTarget(sceneRT);
   renderer.clear();
   renderer.render(scene, camera);
   renderer.setRenderTarget(null);
   composer.render(dt);
+  adaptResolution(dt, now);
   frame++;
 }
 
-// Overall progress while textures + model download (model dominates)
 manager.onProgress = (url, done, total) => {
   if (!modelBytes.total) ui.progress(0.05 * done / total, 'Preparing the pool…');
 };

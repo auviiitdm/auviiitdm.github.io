@@ -413,14 +413,15 @@ loadFile('shaders/utils.glsl').then((utils) => {
   const urlParams = new URLSearchParams(window.location.search);
   const requestedModel = (urlParams.get('model') || 'nebula').toLowerCase();
   let modelName = 'nebula';
-  let modelFile = 'nebula.glb';
+  // optimised (Draco-compressed) models: 2-4 MB instead of 77-98 MB
+  let modelFile = 'models/nebula.glb';
 
   if (requestedModel === 'moses') {
     modelName = 'moses';
-    modelFile = 'moses.glb';
+    modelFile = 'models/moses.glb';
   } else if (requestedModel === 'marco') {
     modelName = 'marco';
-    modelFile = 'Marco.glb';
+    modelFile = 'models/marco.glb';
   }
 
   document.title = (modelName === 'marco' ? 'AUV Marco' : modelName.charAt(0).toUpperCase() + modelName.slice(1)) + ' - AUV 3D Viewer';
@@ -789,6 +790,9 @@ loadFile('shaders/utils.glsl').then((utils) => {
 
   // Load and render the bot model (nebula or moses based on URL param)
   const gltfLoader = new THREE.GLTFLoader();
+  const dracoLoader = new THREE.DRACOLoader();
+  dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/libs/draco/gltf/');
+  gltfLoader.setDRACOLoader(dracoLoader);
   let botModel = null;
 
   gltfLoader.load(modelFile, (gltf) => {

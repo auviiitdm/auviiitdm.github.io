@@ -72,6 +72,17 @@
             color: var(--ink);
         }
 
+        .chip[aria-pressed="true"]#pilotToggle {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--ink);
+        }
+
+        body[data-mode="orbit"] #pilotToggle,
+        body[data-mode="orbit"] #soundToggle {
+            display: none;
+        }
+
         .chip:focus-visible {
             outline: 2px solid #fff;
             outline-offset: 3px;
@@ -172,60 +183,98 @@
             display: flex;
         }
 
-        /* Touch swim pad: only on touch screens, only while diving */
-        .swim-pad {
+        /* Touch joysticks: left moves, right turns and goes up/down */
+        .joy {
             position: fixed;
-            right: 16px;
-            bottom: max(20px, env(safe-area-inset-bottom));
+            bottom: max(24px, calc(env(safe-area-inset-bottom) + 12px));
             z-index: 10;
             display: none;
-            grid-template-columns: 56px 56px;
-            grid-template-rows: 56px 56px;
-            gap: 10px;
-        }
-
-        .swim-pad button {
-            display: flex;
-            align-items: center;
-            justify-content: center;
+            width: 128px;
+            height: 128px;
             border: 1px solid var(--edge);
-            border-radius: 16px;
-            background: var(--glass);
-            -webkit-backdrop-filter: blur(10px);
-            backdrop-filter: blur(10px);
-            color: #fff;
-            font: 700 0.7rem/1 'Plus Jakarta Sans', sans-serif;
+            border-radius: 50%;
+            background: rgba(2, 22, 60, 0.35);
+            -webkit-backdrop-filter: blur(6px);
+            backdrop-filter: blur(6px);
             touch-action: none;
             user-select: none;
             -webkit-user-select: none;
         }
 
-        .swim-pad button.is-pressed {
+        .joy-left {
+            left: max(20px, env(safe-area-inset-left));
+        }
+
+        .joy-right {
+            right: max(20px, env(safe-area-inset-right));
+        }
+
+        .joy-knob {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            width: 54px;
+            height: 54px;
+            margin: -27px 0 0 -27px;
+            border: 1px solid rgba(255, 255, 255, 0.4);
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.16);
+            pointer-events: none;
+        }
+
+        .joy.is-active .joy-knob {
             background: var(--accent);
             border-color: var(--accent);
-            color: var(--ink);
+        }
+
+        .joy-label {
+            position: absolute;
+            left: 0;
+            right: 0;
+            top: -22px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            text-align: center;
+            color: rgba(255, 255, 255, 0.7);
+            pointer-events: none;
+        }
+
+        .hint-pilot {
+            display: none;
+        }
+
+        body[data-control="pilot"] .hint-dive {
+            display: none;
+        }
+
+        body[data-control="pilot"]:not([data-mode="orbit"]) .hint-pilot {
+            display: flex;
         }
 
         @media (pointer: coarse) {
-            body[data-mode="dive"] .swim-pad {
-                display: grid;
+            body[data-mode="dive"] .joy {
+                display: block;
             }
 
-            .hint-dive .desk {
+            .hint .desk {
                 display: none;
             }
 
             .hint {
-                left: 16px;
-                transform: none;
-                max-width: calc(100% - 176px);
+                top: calc(max(16px, env(safe-area-inset-top)) + 56px);
+                bottom: auto;
+                max-width: calc(100% - 32px);
                 white-space: normal;
+                text-align: center;
+                justify-content: center;
                 border-radius: 16px;
             }
         }
 
         @media (pointer: fine) {
-            .hint-dive .touch {
+            .hint .touch {
                 display: none;
             }
         }
@@ -303,11 +352,23 @@
             .chip .chip-label {
                 display: none;
             }
+
+            .hud-title h1 {
+                display: none;
+            }
+
+            .hud-actions {
+                gap: 6px;
+            }
+
+            #fullscreenBtn {
+                display: none;
+            }
         }
     </style>
 </head>
 
-<body data-mode="dive">
+<body data-mode="dive" data-control="swim">
     <canvas id="canvas" aria-label="Interactive underwater 3D view of the vehicle"></canvas>
 
     <header class="hud-top">
@@ -320,6 +381,11 @@
                 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 3L5 8l5 5"/></svg>
                 <span class="chip-label">Vehicles</span>
             </a>
+            <button type="button" class="chip" id="pilotToggle" aria-pressed="false" title="Switch with V">Pilot vehicle</button>
+            <button type="button" class="chip" id="soundToggle" aria-pressed="true" aria-label="Toggle sound">
+                <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6h3l4-3v10L5 10H2z"/><path d="M11.5 5.5a3.5 3.5 0 010 5"/></svg>
+                <span class="chip-label">Sound on</span>
+            </button>
             <button type="button" class="chip" id="modeToggle" aria-pressed="false">Outside view</button>
             <button type="button" class="chip" id="fullscreenBtn" aria-label="Full screen">
                 <svg aria-hidden="true" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 6V2h4M14 6V2h-4M2 10v4h4M14 10v4h-4"/></svg>
@@ -329,10 +395,20 @@
 
     <div class="hint hint-dive" role="note">
         <span class="desk">Drag to look</span>
-        <span class="desk"><kbd>W</kbd><kbd>S</kbd> or scroll to swim</span>
-        <span class="desk"><kbd>A</kbd><kbd>D</kbd> sideways</span>
+        <span class="desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> swim</span>
+        <span class="desk"><kbd>Q</kbd><kbd>E</kbd> turn</span>
         <span class="desk"><kbd>Space</kbd><kbd>Shift</kbd> up / down</span>
-        <span class="touch">Drag to look around. Hold the buttons to swim.</span>
+        <span class="desk"><kbd>V</kbd> pilot the vehicle</span>
+        <span class="touch">Left stick swims, right stick turns and goes up or down. Drag to look.</span>
+    </div>
+    <div class="hint hint-pilot" role="note">
+        <span class="desk"><kbd>W</kbd><kbd>S</kbd> forward / back</span>
+        <span class="desk"><kbd>A</kbd><kbd>D</kbd> sideways</span>
+        <span class="desk"><kbd>Q</kbd><kbd>E</kbd> yaw</span>
+        <span class="desk"><kbd>Space</kbd><kbd>Shift</kbd> up / down</span>
+        <span class="desk">Drag to orbit, scroll to zoom</span>
+        <span class="desk"><kbd>V</kbd> swim</span>
+        <span class="touch">Left stick drives and strafes, right stick yaws and changes depth. Drag to orbit.</span>
     </div>
     <div class="hint hint-orbit" role="note">
         <span>Drag to rotate</span>
@@ -340,16 +416,8 @@
         <span><kbd>W</kbd><kbd>S</kbd> move the vehicle</span>
     </div>
 
-    <div class="swim-pad" aria-label="Swim controls">
-        <button type="button" data-swim="u:1" aria-label="Swim up">UP</button>
-        <button type="button" data-swim="f:1" aria-label="Swim forward">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l5-5 5 5"/></svg>
-        </button>
-        <button type="button" data-swim="u:-1" aria-label="Swim down">DOWN</button>
-        <button type="button" data-swim="f:-1" aria-label="Swim back">
-            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6l5 5 5-5"/></svg>
-        </button>
-    </div>
+    <div class="joy joy-left" data-joy="left" aria-hidden="true"><span class="joy-label">Move</span><div class="joy-knob"></div></div>
+    <div class="joy joy-right" data-joy="right" aria-hidden="true"><span class="joy-label">Turn · Up / down</span><div class="joy-knob"></div></div>
 
     <div class="loader" id="loader" role="status" aria-live="polite">
         <h2 id="loaderTitle">Diving in…</h2>
@@ -405,10 +473,10 @@
             if (outside) {
                 const v = 'https://cdn.jsdelivr.net/npm/three@v0.113.0';
                 add(v)
-                    .then(() => Promise.all([add(v + '/examples/js/controls/TrackballControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js')]))
-                    .then(() => add('main.js?v=41'));
+                    .then(() => Promise.all([add(v + '/examples/js/controls/TrackballControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js'), add(v + '/examples/js/loaders/DRACOLoader.js')]))
+                    .then(() => add('main.js?v=42'));
             } else {
-                add('dive.js?v=1', true);
+                add('dive.js?v=2', true);
             }
         })();
     </script>
