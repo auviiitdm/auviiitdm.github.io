@@ -1,89 +1,58 @@
-// Initialize water effect for different pages
-const waterEffectId = document.getElementById("gravityCoding") ? "gravityCoding" :
-  document.getElementById("aboutWaterEffect") ? "aboutWaterEffect" :
-    document.getElementById("achievementsWaterEffect") ? "achievementsWaterEffect" :
-      document.getElementById("vehiclesWaterEffect") ? "vehiclesWaterEffect" :
-        document.getElementById("sponsorsWaterEffect") ? "sponsorsWaterEffect" :
-          document.getElementById("teamWaterEffect") ? "teamWaterEffect" :
-            document.getElementById("galleryWaterEffect") ? "galleryWaterEffect" :
-              document.getElementById("contactWaterEffect") ? "contactWaterEffect" : null;
+// ---------------------------------------------------------------------------
+// Water background (Unicorn Studio): desktop only. The library is only
+// downloaded when it will actually run, so phones never fetch it.
+// ---------------------------------------------------------------------------
+(function () {
+  const ids = ["gravityCoding", "aboutWaterEffect", "achievementsWaterEffect", "vehiclesWaterEffect",
+    "sponsorsWaterEffect", "teamWaterEffect", "galleryWaterEffect", "contactWaterEffect"];
+  const id = ids.find((x) => document.getElementById(x));
+  const saveData = navigator.connection && navigator.connection.saveData;
+  if (!id || window.innerWidth <= 900 || saveData) return;
 
-// Only initialize UnicornStudio if available, not on mobile if disabled
-if (waterEffectId && typeof UnicornStudio !== "undefined") {
-  const isMobile = window.innerWidth <= 900;
-  if (!isMobile) {
-    UnicornStudio.addScene({
-      elementId: waterEffectId,
-      fps: 60,
-      scale: 1,
-      dpi: 1,
-      lazyLoad: false,
-      filePath: waterEffectId === "gravityCoding" ? "./WaterEffect/effect.json?v=22" : "./WaterEffect/effect-no-text.json?v=22",
-      interactivity: {
-        mouse: {
-          disableMobile: true,
-        },
-      },
-    })
-      .then((scene) => {
-        console.log('Water effect loaded for:', waterEffectId);
-      })
-      .catch((err) => {
-        console.warn('Water effect skipped or unavailable:', err);
-      });
-  }
-}
+  const start = () => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.unicorn.studio/v1.3.2/unicornStudio.umd.js";
+    s.async = true;
+    s.onload = () => {
+      if (typeof UnicornStudio === "undefined") return;
+      UnicornStudio.addScene({
+        elementId: id,
+        fps: 60,
+        scale: 1,
+        dpi: 1,
+        lazyLoad: false,
+        filePath: id === "gravityCoding" ? "./WaterEffect/effect.json?v=22" : "./WaterEffect/effect-no-text.json?v=22",
+        interactivity: { mouse: { disableMobile: true } },
+      }).catch((err) => console.warn("Water effect unavailable:", err));
+    };
+    document.head.appendChild(s);
+  };
+  // Home page shows the effect as its hero, so start right away; elsewhere let the content load first.
+  if (id === "gravityCoding") start();
+  else if ("requestIdleCallback" in window) requestIdleCallback(start, { timeout: 1500 });
+  else window.addEventListener("load", start);
+})();
 
-// Blob movement effect
-var videoContainer = document.querySelector(".section-2");
-var blob = document.querySelector("#blob");
-
-if (videoContainer && blob) {
-  videoContainer.addEventListener("mousemove", function (details) {
-    blob.style.transform = `translate(${details.clientX * 0.5}px, ${details.clientY * 0.3}px)`;
-  });
-}
-
-// GSAP Animations - Simplified & Responsive
-document.addEventListener("DOMContentLoaded", () => {
-  if (typeof gsap !== "undefined" && typeof ScrollTrigger !== "undefined") {
-    gsap.registerPlugin(ScrollTrigger);
-
-    // Simple Fade-in for key elements (Headings, Cards)
-    gsap.utils.toArray("h1, h2.section-title, .card-custom, .gallery-card, .sponsor-card, .dept-card").forEach(element => {
-      gsap.from(element, {
-        scrollTrigger: {
-          trigger: element,
-          start: "top 95%",
-          toggleActions: "play none none none",
-          once: true
-        },
-        y: 20,
-        opacity: 0.85,
-        duration: 0.6,
-        ease: "power2.out"
-      });
+// ---------------------------------------------------------------------------
+// Gentle fade-up as content scrolls into view (replaces GSAP, ~110 KB saved).
+// Content is visible by default; the effect only applies once JS is running.
+// ---------------------------------------------------------------------------
+(function () {
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduce || !("IntersectionObserver" in window)) return;
+  const els = document.querySelectorAll(".card-custom, .ab-dept, .ab-stat, .ac-item, .sp-cell, .info-box, .gl-section");
+  if (!els.length) return;
+  document.documentElement.classList.add("js-reveal");
+  const io = new IntersectionObserver((entries) => {
+    entries.forEach((e) => {
+      if (e.isIntersecting) {
+        e.target.classList.add("is-revealed");
+        io.unobserve(e.target);
+      }
     });
-
-    // Button hover is handled in CSS (a GSAP scale here fought the CSS transform and made buttons jitter)
-  }
-});
-
-// Preserve existing section animations
-if (document.querySelector("#section2-1") && typeof gsap !== "undefined") {
-  var part1 = gsap.timeline({
-    scrollTrigger: {
-      trigger: "#section2-1",
-      start: "10% 100%",
-      end: "90% 0%",
-      scrub: true,
-      duration: 1,
-    }
-  });
-  part1.to("#top-nav-sec2", { backgroundColor: "#022e7c" }, 'a')
-    .from("#section2-1 h1, #section2-1 p, #section2-1 img", { opacity: 0, y: -850 }, 'a')
-    .to("#section2-1 h1, #section2-1 p, #section2-1 img", { opacity: 0, y: 850 });
-}
+  }, { rootMargin: "0px 0px -5% 0px" });
+  els.forEach((el) => io.observe(el));
+})();
 
 // Solid nav background once the page is scrolled
 (function () {
