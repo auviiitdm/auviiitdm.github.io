@@ -159,6 +159,10 @@
             transition: opacity 0.6s ease;
         }
 
+        p.hint {
+            margin: 0;
+        }
+
         .hint kbd {
             display: inline-block;
             min-width: 1.6em;
@@ -175,12 +179,113 @@
             display: none;
         }
 
-        body[data-mode="orbit"] .hint-dive {
+        body[data-mode="orbit"] .hint-orbit {
+            display: flex;
+        }
+
+        /* Bottom control bar: every key is also a press-and-hold button */
+        .controls {
+            position: fixed;
+            left: 50%;
+            bottom: max(16px, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            z-index: 10;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: stretch;
+            width: max-content;
+            max-width: calc(100% - 32px);
+            border: 1px solid var(--edge);
+            border-radius: 16px;
+            background: var(--glass);
+            -webkit-backdrop-filter: blur(10px);
+            backdrop-filter: blur(10px);
+            overflow: hidden;
+        }
+
+        .ctl-group {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 10px 14px;
+            border-left: 1px solid var(--edge);
+        }
+
+        .ctl-group:first-child {
+            border-left: 0;
+        }
+
+        .ctl-keys {
+            display: flex;
+            gap: 4px;
+        }
+
+        .key {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 30px;
+            height: 30px;
+            padding: 0 6px;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.06);
+            color: #fff;
+            font: 700 0.78rem/1 'Plus Jakarta Sans', sans-serif;
+            cursor: pointer;
+            touch-action: none;
+            user-select: none;
+            -webkit-user-select: none;
+            transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .key-wide {
+            min-width: 52px;
+        }
+
+        .key-static {
+            cursor: default;
+            border-style: dashed;
+            background: transparent;
+        }
+
+        button.key:hover {
+            border-color: var(--accent);
+        }
+
+        .key.is-down {
+            background: var(--accent);
+            border-color: var(--accent);
+            color: var(--ink);
+        }
+
+        .key:focus-visible {
+            outline: 2px solid #fff;
+            outline-offset: 2px;
+        }
+
+        .ctl-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.8);
+            white-space: nowrap;
+        }
+
+        .for-pilot,
+        body[data-control="pilot"] .for-swim {
             display: none;
         }
 
-        body[data-mode="orbit"] .hint-orbit {
-            display: flex;
+        body[data-control="pilot"] .for-pilot {
+            display: inline;
+        }
+
+        body[data-mode="orbit"] .controls,
+        .hint-touch {
+            display: none;
         }
 
         /* Touch joysticks: left moves, right turns and goes up/down */
@@ -241,25 +346,17 @@
             pointer-events: none;
         }
 
-        .hint-pilot {
-            display: none;
-        }
-
-        body[data-control="pilot"] .hint-dive {
-            display: none;
-        }
-
-        body[data-control="pilot"]:not([data-mode="orbit"]) .hint-pilot {
-            display: flex;
-        }
-
         @media (pointer: coarse) {
             body[data-mode="dive"] .joy {
                 display: block;
             }
 
-            .hint .desk {
-                display: none;
+            .controls {
+                display: none !important;
+            }
+
+            body[data-mode="dive"] .hint-touch {
+                display: block;
             }
 
             .hint {
@@ -270,12 +367,6 @@
                 text-align: center;
                 justify-content: center;
                 border-radius: 16px;
-            }
-        }
-
-        @media (pointer: fine) {
-            .hint .touch {
-                display: none;
             }
         }
 
@@ -393,23 +484,52 @@
         </div>
     </header>
 
-    <div class="hint hint-dive" role="note">
-        <span class="desk">Drag to look</span>
-        <span class="desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> swim</span>
-        <span class="desk"><kbd>Q</kbd><kbd>E</kbd> turn</span>
-        <span class="desk"><kbd>Space</kbd><kbd>Shift</kbd> up / down</span>
-        <span class="desk"><kbd>V</kbd> pilot the vehicle</span>
-        <span class="touch">Left stick swims, right stick turns and goes up or down. Drag to look.</span>
-    </div>
-    <div class="hint hint-pilot" role="note">
-        <span class="desk"><kbd>W</kbd><kbd>S</kbd> forward / back</span>
-        <span class="desk"><kbd>A</kbd><kbd>D</kbd> sideways</span>
-        <span class="desk"><kbd>Q</kbd><kbd>E</kbd> yaw</span>
-        <span class="desk"><kbd>Space</kbd><kbd>Shift</kbd> up / down</span>
-        <span class="desk">Drag to orbit, scroll to zoom</span>
-        <span class="desk"><kbd>V</kbd> swim</span>
-        <span class="touch">Left stick drives and strafes, right stick yaws and changes depth. Drag to orbit.</span>
-    </div>
+    <nav class="controls" aria-label="Controls">
+        <div class="ctl-group">
+            <span class="ctl-keys">
+                <button type="button" class="key" data-key="w">W</button>
+                <button type="button" class="key" data-key="arrowup" aria-label="Up arrow">&uarr;</button>
+                <button type="button" class="key" data-key="s">S</button>
+                <button type="button" class="key" data-key="arrowdown" aria-label="Down arrow">&darr;</button>
+            </span>
+            <span class="ctl-label"><span class="for-swim">Swim</span><span class="for-pilot">Drive</span> forward / back</span>
+        </div>
+        <div class="ctl-group">
+            <span class="ctl-keys">
+                <button type="button" class="key" data-key="a">A</button>
+                <button type="button" class="key" data-key="d">D</button>
+            </span>
+            <span class="ctl-label">Sideways</span>
+        </div>
+        <div class="ctl-group">
+            <span class="ctl-keys">
+                <button type="button" class="key" data-key="q">Q</button>
+                <button type="button" class="key" data-key="arrowleft" aria-label="Left arrow">&larr;</button>
+                <button type="button" class="key" data-key="e">E</button>
+                <button type="button" class="key" data-key="arrowright" aria-label="Right arrow">&rarr;</button>
+            </span>
+            <span class="ctl-label"><span class="for-swim">Turn</span><span class="for-pilot">Yaw</span> left / right</span>
+        </div>
+        <div class="ctl-group">
+            <span class="ctl-keys">
+                <button type="button" class="key key-wide" data-key=" ">Space</button>
+                <button type="button" class="key key-wide" data-key="shift">Shift</button>
+            </span>
+            <span class="ctl-label">Up / down</span>
+        </div>
+        <div class="ctl-group">
+            <span class="ctl-keys"><span class="key key-wide key-static">Drag</span></span>
+            <span class="ctl-label"><span class="for-swim">Look around</span><span class="for-pilot">Orbit · scroll to zoom</span></span>
+        </div>
+        <div class="ctl-group">
+            <span class="ctl-keys"><button type="button" class="key" data-action="toggle-control">V</button></span>
+            <span class="ctl-label"><span class="for-swim">Pilot vehicle</span><span class="for-pilot">Back to swimming</span></span>
+        </div>
+    </nav>
+    <p class="hint hint-touch" role="note">
+        <span class="for-swim">Left stick swims, right stick turns and goes up or down. Drag to look.</span>
+        <span class="for-pilot">Left stick drives and strafes, right stick yaws and changes depth. Drag to orbit.</span>
+    </p>
     <div class="hint hint-orbit" role="note">
         <span>Drag to rotate</span>
         <span>Scroll to zoom</span>
@@ -445,7 +565,7 @@
                 }
             });
 
-            setTimeout(() => document.querySelectorAll('.hint').forEach(h => h.style.opacity = '0.55'), 12000);
+            setTimeout(() => document.querySelectorAll('.hint').forEach(h => h.style.opacity = '0.55'), 12000); // the control bar stays fully visible
         })();
     </script>
     <script type="importmap">
@@ -476,7 +596,7 @@
                     .then(() => Promise.all([add(v + '/examples/js/controls/TrackballControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js'), add(v + '/examples/js/loaders/DRACOLoader.js')]))
                     .then(() => add('main.js?v=42'));
             } else {
-                add('dive.js?v=2', true);
+                add('dive.js?v=3', true);
             }
         })();
     </script>

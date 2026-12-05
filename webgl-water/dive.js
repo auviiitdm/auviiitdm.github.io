@@ -755,6 +755,36 @@ document.querySelectorAll('[data-joy]').forEach((base) => {
   base.addEventListener('pointercancel', end);
 });
 
+// On-screen keys in the bottom bar: press and hold, exactly like the keyboard
+const keyButtons = {};
+document.querySelectorAll('.controls [data-key]').forEach((b) => {
+  const k = b.dataset.key;
+  (keyButtons[k] = keyButtons[k] || []).push(b);
+  const down = (e) => {
+    e.preventDefault();
+    audio.unlock();
+    try { b.setPointerCapture(e.pointerId); } catch (_) { /* pointer already gone */ }
+    keys[k] = true;
+    b.classList.add('is-down');
+  };
+  const up = () => { keys[k] = false; b.classList.remove('is-down'); };
+  b.addEventListener('pointerdown', down);
+  b.addEventListener('pointerup', up);
+  b.addEventListener('pointercancel', up);
+  b.addEventListener('lostpointercapture', up);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+// light up the matching on-screen key while a real key is held
+const showKey = (k, on) => (keyButtons[k] || []).forEach((b) => b.classList.toggle('is-down', on));
+addEventListener('keydown', (e) => showKey(e.key.toLowerCase(), true));
+addEventListener('keyup', (e) => showKey(e.key.toLowerCase(), false));
+addEventListener('blur', () => Object.keys(keyButtons).forEach((k) => showKey(k, false)));
+document.querySelectorAll('[data-action="toggle-control"]').forEach((b) => b.addEventListener('click', () => {
+  b.blur();               // so Space keeps meaning "up", not "press this button again"
+  audio.unlock();
+  setControl(control === 'swim' ? 'pilot' : 'swim');
+}));
+
 const pilotBtn = document.getElementById('pilotToggle');
 function setControl(next) {
   if (next === control || !vehicle.loaded) return;
@@ -783,7 +813,7 @@ function setControl(next) {
     diver.pitch = diver.pitchS = Math.asin(Math.max(-1, Math.min(1, d.y)));
   }
 }
-if (pilotBtn) pilotBtn.addEventListener('click', () => { audio.unlock(); setControl(control === 'swim' ? 'pilot' : 'swim'); });
+if (pilotBtn) pilotBtn.addEventListener('click', () => { pilotBtn.blur(); audio.unlock(); setControl(control === 'swim' ? 'pilot' : 'swim'); });
 
 // -----------------------------------------------------------------------------
 // Diver: first-person swimmer with mass, drag, fin kicks and breathing
@@ -1317,7 +1347,7 @@ const audio = (() => {
   };
 })();
 const soundBtn = document.getElementById('soundToggle');
-if (soundBtn) soundBtn.addEventListener('click', () => audio.toggle());
+if (soundBtn) soundBtn.addEventListener('click', () => { soundBtn.blur(); audio.toggle(); });
 
 // -----------------------------------------------------------------------------
 // Loop
