@@ -175,14 +175,6 @@
             color: #fff;
         }
 
-        .hint-orbit {
-            display: none;
-        }
-
-        body[data-mode="orbit"] .hint-orbit {
-            display: flex;
-        }
-
         /* Bottom control bar: every key is also a press-and-hold button */
         .controls {
             position: fixed;
@@ -283,9 +275,15 @@
             display: inline;
         }
 
-        body[data-mode="orbit"] .controls,
-        .hint-touch {
+        .hint-touch,
+        body[data-mode="orbit"] .ctl-v,
+        .for-orbit,
+        body[data-mode="orbit"] .for-pilot.not-orbit {
             display: none;
+        }
+
+        body[data-mode="orbit"] .for-orbit {
+            display: inline;
         }
 
         /* Touch joysticks: left moves, right turns and goes up/down */
@@ -347,7 +345,7 @@
         }
 
         @media (pointer: coarse) {
-            body[data-mode="dive"] .joy {
+            .joy {
                 display: block;
             }
 
@@ -355,7 +353,7 @@
                 display: none !important;
             }
 
-            body[data-mode="dive"] .hint-touch {
+            .hint-touch {
                 display: block;
             }
 
@@ -519,22 +517,18 @@
         </div>
         <div class="ctl-group">
             <span class="ctl-keys"><span class="key key-wide key-static">Drag</span></span>
-            <span class="ctl-label"><span class="for-swim">Look around</span><span class="for-pilot">Orbit · scroll to zoom</span></span>
+            <span class="ctl-label"><span class="for-swim">Look around</span><span class="for-pilot not-orbit">Orbit · scroll to zoom</span><span class="for-orbit">Rotate view · drag the vehicle to move it</span></span>
         </div>
-        <div class="ctl-group">
+        <div class="ctl-group ctl-v">
             <span class="ctl-keys"><button type="button" class="key" data-action="toggle-control">V</button></span>
             <span class="ctl-label"><span class="for-swim">Pilot vehicle</span><span class="for-pilot">Back to swimming</span></span>
         </div>
     </nav>
     <p class="hint hint-touch" role="note">
         <span class="for-swim">Left stick swims, right stick turns and goes up or down. Drag to look.</span>
-        <span class="for-pilot">Left stick drives and strafes, right stick yaws and changes depth. Drag to orbit.</span>
+        <span class="for-pilot not-orbit">Left stick drives and strafes, right stick yaws and changes depth. Drag to orbit.</span>
+        <span class="for-orbit">Left stick drives and strafes, right stick turns and changes depth. Drag to rotate the view, or drag the vehicle.</span>
     </p>
-    <div class="hint hint-orbit" role="note">
-        <span>Drag to rotate</span>
-        <span>Scroll to zoom</span>
-        <span><kbd>W</kbd><kbd>S</kbd> move the vehicle</span>
-    </div>
 
     <div class="joy joy-left" data-joy="left" aria-hidden="true"><span class="joy-label">Move</span><div class="joy-knob"></div></div>
     <div class="joy joy-right" data-joy="right" aria-hidden="true"><span class="joy-label">Turn · Up / down</span><div class="joy-knob"></div></div>
@@ -581,6 +575,7 @@
         (function () {
             const outside = new URLSearchParams(location.search).get('view') === 'outside';
             document.body.dataset.mode = outside ? 'orbit' : 'dive';
+            if (outside) document.body.dataset.control = 'pilot';
             document.getElementById('modeToggle').textContent = outside ? 'Dive in' : 'Outside view';
             const add = (src, module) => new Promise((ok, fail) => {
                 const s = document.createElement('script');
@@ -593,8 +588,8 @@
             if (outside) {
                 const v = 'https://cdn.jsdelivr.net/npm/three@v0.113.0';
                 add(v)
-                    .then(() => Promise.all([add(v + '/examples/js/controls/TrackballControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js'), add(v + '/examples/js/loaders/DRACOLoader.js')]))
-                    .then(() => add('main.js?v=42'));
+                    .then(() => Promise.all([add(v + '/examples/js/controls/OrbitControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js'), add(v + '/examples/js/loaders/DRACOLoader.js')]))
+                    .then(() => add('main.js?v=43'));
             } else {
                 add('dive.js?v=3', true);
             }

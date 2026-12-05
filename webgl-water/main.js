@@ -1,33 +1,34 @@
+// =============================================================================
+// AUV IIITDM: outside view (classic WebGL Water, after Evan Wallace)
+//
+// Pool interior: x, z in [-1, 1], floor at y = -1, water at y = 0, rim at y = 1/6.
+// The water surface is simulated (height field), lit with real refraction and
+// caustics. The vehicle is rendered off-screen first so the water shader can
+// show it through the moving surface (refracted, tinted), and it casts a soft
+// shadow on the pool. Drive it with the same keys as the dive view.
+// =============================================================================
 
 const canvas = document.getElementById('canvas');
-
-// Canvas fills the window; kept in sync on resize below
 let width = window.innerWidth;
 let height = window.innerHeight;
 
-// Colors
 const black = new THREE.Color('black');
-const white = new THREE.Color('white');
-const bgcolor = new THREE.Color(0x1a1a2e);  // Dark blue instead of black
+const RIM_Y = 1 / 6;                      // top of the pool walls
+const LIGHT = [0.7559289460184544, 0.7559289460184544, -0.3779644730092272];
+const lightVec = new THREE.Vector3(LIGHT[0], LIGHT[1], LIGHT[2]).normalize();
 
 function loadFile(filename) {
   return new Promise((resolve, reject) => {
-    const loader = new THREE.FileLoader();
-
-    // version tag so updated shaders are not served from an old cache
-    const url = filename.endsWith('.glsl') ? filename + '?v=40' : filename;
-    loader.load(url, (data) => {
-      resolve(data);
-    }, undefined, reject);
+    const url = filename.endsWith('.glsl') ? filename + '?v=41' : filename;
+    new THREE.FileLoader().load(url, resolve, undefined, reject);
   });
 }
 
-// Loading overlay (the models are large, so show real progress)
 const loadUI = (() => {
   const box = document.getElementById('loader');
   const bar = document.getElementById('loaderBar');
   const text = document.getElementById('loaderText');
-  const mb = (b) => (b / 1048576).toFixed(0);
+  const mb = (b) => (b / 1048576).toFixed(1);
   return {
     progress(loaded, total) {
       if (!box) return;
@@ -44,358 +45,196 @@ const loadUI = (() => {
   };
 })();
 
-// Shader chunks
 loadFile('shaders/utils.glsl').then((utils) => {
   THREE.ShaderChunk['utils'] = utils;
 
-  // Create Renderer
-  const camera = new THREE.PerspectiveCamera(70, width / height, 0.005, 100);
-
-  const renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+  // ---------------------------------------------------------------------------
+  // Renderer, camera, orbit controls (limited so the view never flips or dives
+  // under the pool)
+  // ---------------------------------------------------------------------------
+  const camera = new THREE.PerspectiveCamera(50, width / height, 0.01, 120);
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const PR = Math.min(window.devicePixelRatio || 1, 1.5);
+  renderer.setPixelRatio(PR);
   renderer.setSize(width, height);
   renderer.autoClear = false;
+  renderer.outputEncoding = THREE.sRGBEncoding;
 
-  // Underwater haze
-  const fogColor = new THREE.Color(0.04, 0.26, 0.36);
-  const FOG_DENSITY = 0.85;
+  camera.position.set(1.45, 1.35, 1.95);
+  const controls = new THREE.OrbitControls(camera, canvas);
+  controls.target.set(0, -0.25, 0);
+  controls.enableDamping = true;
+  controls.dampingFactor = 0.08;
+  controls.enablePan = false;
+  controls.enableKeys = false;            // keys drive the vehicle, not the camera
+  controls.minDistance = 1.4;
+  controls.maxDistance = 5;
+  controls.minPolarAngle = 0.05;
+  controls.maxPolarAngle = 1.22;          // stay above the deck
+  controls.rotateSpeed = 0.6;
+  controls.zoomSpeed = 0.8;
+  controls.update();
 
-  // Light direction
-  const light = [0.7559289460184544, 0.7559289460184544, -0.3779644730092272];
-
-  // Create mouse Controls
-  const controls = new THREE.TrackballControls(
-    camera,
-    canvas
-  );
-
-  controls.handleResize();
-
-  controls.rotateSpeed = 2.5;  // Camera rotation enabled
-  controls.zoomSpeed = 5.0;  // Zoom enabled
-  controls.panSpeed = 0.9;  // Camera panning enabled
-  controls.dynamicDampingFactor = 0.9;
-
-  // Ray caster
-  const raycaster = new THREE.Raycaster();
-  const mouse = new THREE.Vector2();
-  const targetgeometry = new THREE.PlaneGeometry(2, 2);
-  for (let vertex of targetgeometry.vertices) {
-    vertex.z = - vertex.y;
-    vertex.y = 0.;
-  }
-  const targetmesh = new THREE.Mesh(targetgeometry);
-
+  // ---------------------------------------------------------------------------
   // Textures
-  const cubetextureloader = new THREE.CubeTextureLoader();
-
-  const textureCube = cubetextureloader.load([
-    'xpos.jpg', 'xneg.jpg',
-    'ypos.jpg', 'ypos.jpg',
-    'zpos.jpg', 'zneg.jpg',
+  // ---------------------------------------------------------------------------
+  const textureCube = new THREE.CubeTextureLoader().load([
+    'xpos.jpg', 'xneg.jpg', 'ypos.jpg', 'ypos.jpg', 'zpos.jpg', 'zneg.jpg',
   ]);
+  const tiles = new THREE.TextureLoader().load('tiles.jpg');
 
-  const textureloader = new THREE.TextureLoader();
+  // shared with the vehicle (shadow on the pool) and the water (refraction)
+  const botUniforms = {
+    botPos: { value: new THREE.Vector3(0, -0.5, 0) },
+    botRadius: { value: 0.0 },
+  };
 
-  const tiles = textureloader.load('tiles.jpg');
-
+  // ---------------------------------------------------------------------------
+  // Water height-field simulation
+  // ---------------------------------------------------------------------------
   class WaterSimulation {
-
     constructor() {
       this._camera = new THREE.OrthographicCamera(0, 1, 1, 0, 0, 2000);
-
       this._geometry = new THREE.PlaneBufferGeometry(2, 2);
-
       this._textureA = new THREE.WebGLRenderTarget(128, 128, { type: THREE.FloatType });
       this._textureB = new THREE.WebGLRenderTarget(128, 128, { type: THREE.FloatType });
       this.texture = this._textureA;
-
-      const shadersPromises = [
+      this.loaded = Promise.all([
         loadFile('shaders/simulation/vertex.glsl'),
         loadFile('shaders/simulation/drop_fragment.glsl'),
         loadFile('shaders/simulation/normal_fragment.glsl'),
         loadFile('shaders/simulation/update_fragment.glsl'),
-      ];
-
-      this.loaded = Promise.all(shadersPromises)
-        .then(([vertexShader, dropFragmentShader, normalFragmentShader, updateFragmentShader]) => {
-          const dropMaterial = new THREE.RawShaderMaterial({
-            uniforms: {
-              center: { value: [0, 0] },
-              radius: { value: 0 },
-              strength: { value: 0 },
-              texture: { value: null },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: dropFragmentShader,
-          });
-
-          const normalMaterial = new THREE.RawShaderMaterial({
-            uniforms: {
-              delta: { value: [1 / 128, 1 / 128] },  // TODO: Remove this useless uniform and hardcode it in shaders?
-              texture: { value: null },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: normalFragmentShader,
-          });
-
-          const updateMaterial = new THREE.RawShaderMaterial({
-            uniforms: {
-              delta: { value: [1 / 128, 1 / 128] },  // TODO: Remove this useless uniform and hardcode it in shaders?
-              texture: { value: null },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: updateFragmentShader,
-          });
-
-          this._dropMesh = new THREE.Mesh(this._geometry, dropMaterial);
-          this._normalMesh = new THREE.Mesh(this._geometry, normalMaterial);
-          this._updateMesh = new THREE.Mesh(this._geometry, updateMaterial);
-        });
+      ]).then(([vs, dropFs, normalFs, updateFs]) => {
+        const mk = (fs, uniforms) => new THREE.Mesh(this._geometry, new THREE.RawShaderMaterial({ uniforms, vertexShader: vs, fragmentShader: fs }));
+        this._dropMesh = mk(dropFs, { center: { value: [0, 0] }, radius: { value: 0 }, strength: { value: 0 }, texture: { value: null } });
+        this._normalMesh = mk(normalFs, { delta: { value: [1 / 128, 1 / 128] }, texture: { value: null } });
+        this._updateMesh = mk(updateFs, { delta: { value: [1 / 128, 1 / 128] }, texture: { value: null } });
+      });
     }
-
-    // Add a drop of water at the (x, y) coordinate (in the range [-1, 1])
-    addDrop(renderer, x, y, radius, strength) {
-      this._dropMesh.material.uniforms['center'].value = [x, y];
-      this._dropMesh.material.uniforms['radius'].value = radius;
-      this._dropMesh.material.uniforms['strength'].value = strength;
-
-      this._render(renderer, this._dropMesh);
+    addDrop(x, y, radius, strength) {
+      if (!this._dropMesh) return;
+      const u = this._dropMesh.material.uniforms;
+      u.center.value = [x, y];
+      u.radius.value = radius;
+      u.strength.value = strength;
+      this._render(this._dropMesh);
     }
-
-    stepSimulation(renderer) {
-      this._render(renderer, this._updateMesh);
-    }
-
-    updateNormals(renderer) {
-      this._render(renderer, this._normalMesh);
-    }
-
-    _render(renderer, mesh) {
-      // Swap textures
+    stepSimulation() { this._render(this._updateMesh); }
+    updateNormals() { this._render(this._normalMesh); }
+    _render(mesh) {
       const oldTexture = this.texture;
       const newTexture = this.texture === this._textureA ? this._textureB : this._textureA;
-
-      mesh.material.uniforms['texture'].value = oldTexture.texture;
-
+      mesh.material.uniforms.texture.value = oldTexture.texture;
       renderer.setRenderTarget(newTexture);
-
-      // TODO Camera is useless here, what should be done?
       renderer.render(mesh, this._camera);
-
       this.texture = newTexture;
     }
-
   }
 
-
   class Caustics {
-
     constructor(lightFrontGeometry) {
       this._camera = new THREE.OrthographicCamera(0, 1, 1, 0, 0, 2000);
-
       this._geometry = lightFrontGeometry;
-
-      this.texture = new THREE.WebGLRenderTarget(512, 512, { type: THREE.UNSIGNED_BYTE });
-
-      const shadersPromises = [
+      this.texture = new THREE.WebGLRenderTarget(512, 512, { type: THREE.UnsignedByteType });
+      this.loaded = Promise.all([
         loadFile('shaders/caustics/vertex.glsl'),
-        loadFile('shaders/caustics/fragment.glsl')
-      ];
-
-      this.loaded = Promise.all(shadersPromises)
-        .then(([vertexShader, fragmentShader]) => {
-          const material = new THREE.RawShaderMaterial({
-            uniforms: {
-              light: { value: light },
-              water: { value: null },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: fragmentShader,
-          });
-
-          this._causticMesh = new THREE.Mesh(this._geometry, material);
-        });
+        loadFile('shaders/caustics/fragment.glsl'),
+      ]).then(([vertexShader, fragmentShader]) => {
+        this._causticMesh = new THREE.Mesh(this._geometry, new THREE.RawShaderMaterial({
+          uniforms: { light: { value: LIGHT }, water: { value: null } },
+          vertexShader, fragmentShader,
+        }));
+      });
     }
-
-    update(renderer, waterTexture) {
-      this._causticMesh.material.uniforms['water'].value = waterTexture;
-
+    update(waterTexture) {
+      this._causticMesh.material.uniforms.water.value = waterTexture;
       renderer.setRenderTarget(this.texture);
       renderer.setClearColor(black, 0);
       renderer.clear();
-
-      // TODO Camera is useless here, what should be done?
       renderer.render(this._causticMesh, this._camera);
     }
-
   }
 
+  // The vehicle, rendered alone each frame; the water shader samples it along
+  // each refracted ray so it is seen through the surface, not pasted on top.
+  const botRT = new THREE.WebGLRenderTarget(Math.floor(width * PR), Math.floor(height * PR));
+  botRT.texture.encoding = THREE.sRGBEncoding;   // same display values as the pool shaders
 
   class Water {
-
     constructor() {
-      this.geometry = new THREE.PlaneBufferGeometry(2, 2, 100, 100);  // Reduced from 200x200
-
-      const shadersPromises = [
+      this.geometry = new THREE.PlaneBufferGeometry(2, 2, 128, 128);
+      this.loaded = Promise.all([
         loadFile('shaders/water/vertex.glsl'),
-        loadFile('shaders/water/fragment.glsl')
-      ];
-
-      this.loaded = Promise.all(shadersPromises)
-        .then(([vertexShader, fragmentShader]) => {
-          this.material = new THREE.RawShaderMaterial({
-            uniforms: {
-              light: { value: light },
-              tiles: { value: tiles },
-              sky: { value: textureCube },
-              water: { value: null },
-              causticTex: { value: null },
-              underwater: { value: false },
-              fogDensity: { value: 0 },
-              fogColor: { value: fogColor },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: fragmentShader,
-          });
-
-          this.mesh = new THREE.Mesh(this.geometry, this.material);
+        loadFile('shaders/water/fragment.glsl'),
+      ]).then(([vertexShader, fragmentShader]) => {
+        this.material = new THREE.RawShaderMaterial({
+          uniforms: Object.assign({
+            light: { value: LIGHT },
+            tiles: { value: tiles },
+            sky: { value: textureCube },
+            water: { value: null },
+            causticTex: { value: null },
+            underwater: { value: false },
+            botTex: { value: botRT.texture },
+            hasBot: { value: 0 },
+          }, botUniforms),
+          vertexShader, fragmentShader,
         });
+        this.mesh = new THREE.Mesh(this.geometry, this.material);
+      });
     }
-
-    draw(renderer, waterTexture, causticsTexture, fog) {
-      this.material.uniforms['water'].value = waterTexture;
-      this.material.uniforms['causticTex'].value = causticsTexture;
-      this.material.uniforms['fogDensity'].value = fog;
-
+    draw(waterTexture, causticsTexture) {
+      const u = this.material.uniforms;
+      u.water.value = waterTexture;
+      u.causticTex.value = causticsTexture;
+      u.hasBot.value = botModel ? 1 : 0;
       this.material.side = THREE.FrontSide;
-      this.material.uniforms['underwater'].value = true;
+      u.underwater.value = true;
       renderer.render(this.mesh, camera);
-
       this.material.side = THREE.BackSide;
-      this.material.uniforms['underwater'].value = false;
+      u.underwater.value = false;
       renderer.render(this.mesh, camera);
     }
-
   }
 
-
   class Pool {
-
     constructor() {
       this._geometry = new THREE.BufferGeometry();
       const vertices = new Float32Array([
-        -1, -1, -1,
-        -1, -1, 1,
-        -1, 1, -1,
-        -1, 1, 1,
-        1, -1, -1,
-        1, 1, -1,
-        1, -1, 1,
-        1, 1, 1,
-        -1, -1, -1,
-        1, -1, -1,
-        -1, -1, 1,
-        1, -1, 1,
-        -1, 1, -1,
-        -1, 1, 1,
-        1, 1, -1,
-        1, 1, 1,
-        -1, -1, -1,
-        -1, 1, -1,
-        1, -1, -1,
-        1, 1, -1,
-        -1, -1, 1,
-        1, -1, 1,
-        -1, 1, 1,
-        1, 1, 1
+        -1, -1, -1, -1, -1, 1, -1, 1, -1, -1, 1, 1,
+        1, -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1,
+        -1, -1, -1, 1, -1, -1, -1, -1, 1, 1, -1, 1,
+        -1, 1, -1, -1, 1, 1, 1, 1, -1, 1, 1, 1,
+        -1, -1, -1, -1, 1, -1, 1, -1, -1, 1, 1, -1,
+        -1, -1, 1, 1, -1, 1, -1, 1, 1, 1, 1, 1,
       ]);
       const indices = new Uint32Array([
-        0, 1, 2,
-        2, 1, 3,
-        4, 5, 6,
-        6, 5, 7,
-        12, 13, 14,
-        14, 13, 15,
-        16, 17, 18,
-        18, 17, 19,
-        20, 21, 22,
-        22, 21, 23
+        0, 1, 2, 2, 1, 3, 4, 5, 6, 6, 5, 7, 12, 13, 14, 14, 13, 15,
+        16, 17, 18, 18, 17, 19, 20, 21, 22, 22, 21, 23,
       ]);
-
       this._geometry.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
       this._geometry.setIndex(new THREE.BufferAttribute(indices, 1));
-
-      const shadersPromises = [
+      this.loaded = Promise.all([
         loadFile('shaders/pool/vertex.glsl'),
-        loadFile('shaders/pool/fragment.glsl')
-      ];
-
-      this.loaded = Promise.all(shadersPromises)
-        .then(([vertexShader, fragmentShader]) => {
-          this._material = new THREE.RawShaderMaterial({
-            uniforms: {
-              light: { value: light },
-              tiles: { value: tiles },
-              water: { value: null },
-              causticTex: { value: null },
-              camPos: { value: new THREE.Vector3() },
-              fogDensity: { value: 0 },
-              fogColor: { value: fogColor },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: fragmentShader,
-          });
-          this._material.side = THREE.FrontSide;
-
-          this._mesh = new THREE.Mesh(this._geometry, this._material);
+        loadFile('shaders/pool/fragment.glsl'),
+      ]).then(([vertexShader, fragmentShader]) => {
+        this._material = new THREE.RawShaderMaterial({
+          uniforms: Object.assign({
+            light: { value: LIGHT },
+            tiles: { value: tiles },
+            water: { value: null },
+            causticTex: { value: null },
+          }, botUniforms),
+          vertexShader, fragmentShader,
         });
+        this._mesh = new THREE.Mesh(this._geometry, this._material);
+      });
     }
-
-    draw(renderer, waterTexture, causticsTexture, fog) {
-      this._material.uniforms['water'].value = waterTexture;
-      this._material.uniforms['causticTex'].value = causticsTexture;
-      this._material.uniforms['camPos'].value.copy(camera.position);
-      this._material.uniforms['fogDensity'].value = fog;
-
+    draw(waterTexture, causticsTexture) {
+      this._material.uniforms.water.value = waterTexture;
+      this._material.uniforms.causticTex.value = causticsTexture;
       renderer.render(this._mesh, camera);
     }
-
-  }
-
-
-  class Debug {
-
-    constructor() {
-      this._camera = new THREE.OrthographicCamera(0, 1, 1, 0, 0, 1);
-      this._geometry = new THREE.PlaneBufferGeometry();
-
-      const shadersPromises = [
-        loadFile('shaders/debug/vertex.glsl'),
-        loadFile('shaders/debug/fragment.glsl')
-      ];
-
-      this.loaded = Promise.all(shadersPromises)
-        .then(([vertexShader, fragmentShader]) => {
-          this._material = new THREE.RawShaderMaterial({
-            uniforms: {
-              texture: { value: null },
-            },
-            vertexShader: vertexShader,
-            fragmentShader: fragmentShader,
-          });
-
-          this._mesh = new THREE.Mesh(this._geometry, this._material);
-        });
-    }
-
-    draw(renderer, texture) {
-      this._material.uniforms['texture'].value = texture;
-
-      renderer.setRenderTarget(null);
-      renderer.render(this._mesh, this._camera);
-    }
-
   }
 
   const waterSimulation = new WaterSimulation();
@@ -403,623 +242,449 @@ loadFile('shaders/utils.glsl').then((utils) => {
   const caustics = new Caustics(water.geometry);
   const pool = new Pool();
 
-  const debug = new Debug();
+  // ---------------------------------------------------------------------------
+  // Surroundings: sky dome and a tiled pool deck the pool is sunk into
+  // ---------------------------------------------------------------------------
+  const HORIZON = new THREE.Color(0.78, 0.86, 0.93);
+  const world = new THREE.Scene();
+  world.fog = new THREE.Fog(HORIZON, 3.5, 16);
+  {
+    const sky = new THREE.Mesh(
+      new THREE.SphereBufferGeometry(60, 32, 16),
+      new THREE.ShaderMaterial({
+        side: THREE.BackSide,
+        depthWrite: false,
+        uniforms: {
+          zenith: { value: new THREE.Color(0.16, 0.38, 0.72) },
+          horizon: { value: HORIZON },
+          sunDir: { value: lightVec },
+        },
+        vertexShader: 'varying vec3 vDir; void main(){ vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+        fragmentShader: `
+          uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sunDir; varying vec3 vDir;
+          void main() {
+            float h = clamp(vDir.y, 0.0, 1.0);
+            vec3 c = mix(horizon, zenith, pow(h, 0.55));
+            float s = max(dot(normalize(vDir), sunDir), 0.0);
+            c += vec3(1.0, 0.92, 0.8) * (pow(s, 600.0) * 4.0 + pow(s, 12.0) * 0.18);
+            gl_FragColor = vec4(c, 1.0);
+          }`,
+      }),
+    );
+    world.add(sky);
 
-  // Keyboard controls for bot movement
-  const keys = {};
-  const moveSpeed = 0.02;
+    // deck: four slabs around the 2 x 2 opening, at rim height
+    const tl = new THREE.TextureLoader();
+    const deckMap = tl.load('env/tiles_diff.webp');
+    deckMap.encoding = THREE.sRGBEncoding;
+    const deckNor = tl.load('env/tiles_nor.webp');
+    [deckMap, deckNor].forEach((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); });
+    const deckMat = new THREE.MeshStandardMaterial({ map: deckMap, normalMap: deckNor, roughness: 0.75, metalness: 0, color: new THREE.Color(0.9, 0.9, 0.9) });
+    const S = 30, M = 1.0;
+    const slab = (x0, z0, x1, z1) => {
+      const w = x1 - x0, d = z1 - z0;
+      const g = new THREE.PlaneBufferGeometry(w, d);
+      const uv = g.attributes.uv;
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * w * 0.5, uv.getY(i) * d * 0.5);   // paving tiles, ~2 per metre
+      const m = new THREE.Mesh(g, deckMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set((x0 + x1) / 2, RIM_Y, (z0 + z1) / 2);
+      world.add(m);
+    };
+    slab(-S, -S, S, -M);
+    slab(-S, M, S, S);
+    slab(-S, -M, -M, M);
+    slab(M, -M, S, M);
+    // coping: a slightly raised stone edge around the pool
+    const copeMat = new THREE.MeshStandardMaterial({ color: new THREE.Color(0.86, 0.86, 0.84), roughness: 0.6 });
+    const cw = 0.12, ch = 0.025;
+    [[0, -M - cw / 2, 2 * M + 2 * cw, cw], [0, M + cw / 2, 2 * M + 2 * cw, cw], [-M - cw / 2, 0, cw, 2 * M], [M + cw / 2, 0, cw, 2 * M]].forEach(([x, z, w, d]) => {
+      const b = new THREE.Mesh(new THREE.BoxBufferGeometry(w, ch, d), copeMat);
+      b.position.set(x, RIM_Y + ch / 2, z);
+      world.add(b);
+    });
+    world.add(new THREE.HemisphereLight(0xdfeeff, 0x8a8f80, 0.75));
+    const sun = new THREE.DirectionalLight(0xfff4e0, 0.9);
+    sun.position.copy(lightVec).multiplyScalar(10);
+    world.add(sun);
+  }
 
-  // Determine which model to load from URL param
+  // ---------------------------------------------------------------------------
+  // Vehicle scene and material (keeps the model's own PBR materials)
+  // ---------------------------------------------------------------------------
+  const botScene = new THREE.Scene();
+  botScene.add(new THREE.HemisphereLight(0xdff4ff, 0x335566, 0.7));
+  const botSun = new THREE.DirectionalLight(0xffffff, 0.9);
+  botSun.position.copy(lightVec).multiplyScalar(5);
+  botScene.add(botSun);
+
+  const botShared = {
+    causticTex: { value: null },
+    uLight: { value: lightVec },
+    uPass: { value: 0 },        // 0 = drawn directly, 1 = off-screen for refraction
+  };
+  function underwaterize(material) {
+    material.envMap = textureCube;
+    material.envMapIntensity = 0.5;
+    material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, botShared);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vUwPos;\nvarying vec3 vUwNormal;')
+        .replace('#include <project_vertex>', `#include <project_vertex>
+          vUwPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vUwNormal = normalize(mat3(modelMatrix) * objectNormal);`);
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', `#include <common>
+          varying vec3 vUwPos;
+          varying vec3 vUwNormal;
+          uniform sampler2D causticTex;
+          uniform vec3 uLight;
+          uniform float uPass;`)
+        .replace('#include <tonemapping_fragment>', `
+          if (vUwPos.y < 0.0) {
+            // sunlight refracted at the surface, focused into caustics
+            vec3 refr = -refract(-uLight, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
+            vec2 cuv = 0.75 * (vUwPos.xz - vUwPos.y * refr.xz / refr.y) * 0.5 + 0.5;
+            vec4 cau = texture2D(causticTex, cuv);
+            float up = max(0.0, dot(normalize(vUwNormal), refr));
+            gl_FragColor.rgb += diffuseColor.rgb * up * cau.r * cau.g * 1.4;
+            // seen through a pool wall (cut-away), tint like the pool's own walls;
+            // seen through the surface, the water shader applies the tint
+            if (uPass < 0.5) gl_FragColor.rgb *= vec3(0.4, 0.9, 1.0) * 1.2;
+          } else if (uPass > 0.5) {
+            discard;   // above-water parts are drawn directly, not refracted
+          }
+          #include <tonemapping_fragment>`);
+    };
+    material.needsUpdate = true;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Model
+  // ---------------------------------------------------------------------------
   const urlParams = new URLSearchParams(window.location.search);
-  const requestedModel = (urlParams.get('model') || 'nebula').toLowerCase();
-  let modelName = 'nebula';
-  // optimised (Draco-compressed) models: 2-4 MB instead of 77-98 MB
-  let modelFile = 'models/nebula.glb';
-
-  if (requestedModel === 'moses') {
-    modelName = 'moses';
-    modelFile = 'models/moses.glb';
-  } else if (requestedModel === 'marco') {
-    modelName = 'marco';
-    modelFile = 'models/marco.glb';
-  }
-
-  document.title = (modelName === 'marco' ? 'AUV Marco' : modelName.charAt(0).toUpperCase() + modelName.slice(1)) + ' - AUV 3D Viewer';
+  const requested = (urlParams.get('model') || 'nebula').toLowerCase();
+  const MODELS = {
+    nebula: { file: 'models/nebula.glb', name: 'AUV Nebula' },
+    moses: { file: 'models/moses.glb', name: 'AUV Moses', flipX: true },
+    marco: { file: 'models/marco.glb', name: 'AUV Marco' },
+  };
+  const MODEL = MODELS[requested] || MODELS.nebula;
+  document.title = MODEL.name + ' · Outside view · AUV IIITDM';
   const badge = document.getElementById('modelBadge');
-  if (badge) {
-    badge.textContent = (modelName === 'marco' ? 'AUV Marco' : (modelName === 'moses' ? 'AUV Moses' : 'AUV Nebula')) + ' (3D)';
-  }
+  if (badge) badge.textContent = MODEL.name;
 
-  let botCenter = new THREE.Vector3(0, -0.5, 0);
-
-  window.addEventListener('keydown', (e) => {
-    const k = e.key.toLowerCase();
-    keys[k] = true;
-    if (mode === 'dive' && [' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
-  });
-
-  window.addEventListener('keyup', (e) => {
-    keys[e.key.toLowerCase()] = false;
-  });
-  window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; });
-
-  function updateBotMovement() {
-    if (!botModel || mode !== 'orbit') return;
-
-    let moved = false;
-    const botRadius = 0.35;
-
-    if (keys['arrowup'] || keys['w']) {
-      botCenter.z -= moveSpeed;
-      moved = true;
-    }
-    if (keys['arrowdown'] || keys['s']) {
-      botCenter.z += moveSpeed;
-      moved = true;
-    }
-    if (keys['q']) {
-      botCenter.y += moveSpeed;
-      moved = true;
-    }
-    if (keys['e']) {
-      botCenter.y -= moveSpeed;
-      moved = true;
-    }
-
-    botCenter.x = Math.max(-1.0 + botRadius, Math.min(1.0 - botRadius, botCenter.x));
-    botCenter.z = Math.max(-1.0 + botRadius, Math.min(1.0 - botRadius, botCenter.z));
-    botCenter.y = Math.max(-1.0 + botRadius, Math.min(0.5 - botRadius, botCenter.y));
-
-    if (moved) {
-      botModel.position.copy(botCenter);
-
-      const waterSurfaceY = 0;
-      const prevY = botModel.position.y - (keys['q'] ? moveSpeed : 0) + (keys['e'] ? moveSpeed : 0);
-      const isBreachingSurface = (prevY < waterSurfaceY && botCenter.y >= waterSurfaceY) ||
-        (prevY > waterSurfaceY && botCenter.y <= waterSurfaceY);
-
-      if (isBreachingSurface) {
-        for (let i = 0; i < 8; i++) {
-          const angle = (i / 8) * Math.PI * 2;
-          const splashDist = 0.2;
-          const splashX = botCenter.x + Math.cos(angle) * splashDist;
-          const splashZ = botCenter.z + Math.sin(angle) * splashDist;
-          waterSimulation.addDrop(renderer, splashX, splashZ, 0.05, 0.08);
-        }
-      } else if (Math.abs(botCenter.y - waterSurfaceY) < 0.1) {
-        waterSimulation.addDrop(renderer, botCenter.x, botCenter.z, 0.03, 0.03);
-      } else {
-        waterSimulation.addDrop(renderer, botCenter.x, botCenter.z, 0.02, 0.01);
-      }
-    }
-  }
-
-
-  // =========================================================================
-  // DIVE MODE: first-person swimming inside the pool
-  // Pool interior: x,z in [-1, 1], floor at y = -1, water surface at y = 0
-  // =========================================================================
-  let mode = 'dive';
-  const dive = {
-    pos: new THREE.Vector3(0, -0.42, 0.86),
+  let botModel = null;
+  const bot = {
+    root: new THREE.Group(),
+    pos: new THREE.Vector3(0, -0.5, 0),
     vel: new THREE.Vector3(),
     yaw: 0,
-    pitch: -0.08,
-    wheel: 0,
-    touch: { f: 0, u: 0 },
+    yawRate: 0,
+    half: new THREE.Vector3(0.35, 0.2, 0.35),
+    tiltX: 0, tiltZ: 0,
+    drag: null,                  // target point while being dragged
+    wasBreaching: false,
   };
-  const DIVE_SPEED = 0.5;          // pool units per second
-  const BOUNDS = 0.93;             // stay off the walls
-  const FLOOR = -0.93, CEILING = -0.05;  // stay underwater
-  let botAvoidRadius = 0.42;
-  const botBase = new THREE.Vector3(0, -0.5, 0);
+  botScene.add(bot.root);
 
-  function applyDiveCamera() {
-    camera.up.set(0, 1, 0);
-    camera.position.copy(dive.pos);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(dive.pitch, dive.yaw, 0);
+  const gltfLoader = new THREE.GLTFLoader();
+  const dracoLoader = new THREE.DRACOLoader();
+  dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/libs/draco/gltf/');
+  gltfLoader.setDRACOLoader(dracoLoader);
+
+  gltfLoader.load(MODEL.file, (gltf) => {
+    const model = gltf.scene;
+    const junk = [];
+    model.traverse((o) => { if (o.isCamera || o.isLight) junk.push(o); });
+    junk.forEach((o) => o.parent && o.parent.remove(o));
+    model.traverse((o) => {
+      if (!o.isMesh) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      mats.forEach((m) => { if (m && m.isMeshStandardMaterial) underwaterize(m); });
+    });
+    if (MODEL.flipX) model.rotation.x = Math.PI;
+
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3());
+    model.scale.setScalar(0.75 / Math.max(size.x, size.y, size.z, 1e-3));
+    box.setFromObject(model);
+    model.position.sub(box.getCenter(new THREE.Vector3()));
+    box.getSize(size);
+    bot.half.copy(size).multiplyScalar(0.5);
+    botUniforms.botRadius.value = (bot.half.x + bot.half.z) * 0.5 * 0.9;
+    bot.root.add(model);
+    botModel = model;
+    dracoLoader.dispose();
+    loadUI.done();
+  }, (p) => loadUI.progress(p.loaded, p.total), (err) => {
+    console.error('Error loading ' + MODEL.file, err);
+    loadUI.fail();
+  });
+
+  // ---------------------------------------------------------------------------
+  // Input: keyboard, on-screen keys, touch joysticks
+  //   W/S or up/down: forward/back · A/D: sideways · Q/E or left/right: turn
+  //   Space/Shift: up/down · drag the vehicle to move it · drag elsewhere: orbit
+  // ---------------------------------------------------------------------------
+  const keys = {};
+  const joy = { left: { x: 0, y: 0 }, right: { x: 0, y: 0 } };
+  const keyButtons = {};
+  const showKey = (k, on) => (keyButtons[k] || []).forEach((b) => b.classList.toggle('is-down', on));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.target && /input|textarea|select/i.test(e.target.tagName)) return;
+    const k = e.key.toLowerCase();
+    keys[k] = true;
+    showKey(k, true);
+    if ([' ', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) e.preventDefault();
+  });
+  window.addEventListener('keyup', (e) => { const k = e.key.toLowerCase(); keys[k] = false; showKey(k, false); });
+  window.addEventListener('blur', () => { for (const k in keys) { keys[k] = false; showKey(k, false); } });
+
+  document.querySelectorAll('.controls [data-key]').forEach((b) => {
+    const k = b.dataset.key;
+    (keyButtons[k] = keyButtons[k] || []).push(b);
+    b.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { b.setPointerCapture(e.pointerId); } catch (_) { /* pointer gone */ }
+      keys[k] = true;
+      b.classList.add('is-down');
+    });
+    const up = () => { keys[k] = false; b.classList.remove('is-down'); };
+    b.addEventListener('pointerup', up);
+    b.addEventListener('pointercancel', up);
+    b.addEventListener('lostpointercapture', up);
+    b.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  document.querySelectorAll('[data-joy]').forEach((base) => {
+    const side = base.dataset.joy;
+    const knob = base.querySelector('.joy-knob');
+    let id = null;
+    const set = (e) => {
+      const r = base.getBoundingClientRect();
+      const R = r.width * 0.38;
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const len = Math.hypot(dx, dy);
+      if (len > R) { dx *= R / len; dy *= R / len; }
+      knob.style.transform = `translate(${dx}px, ${dy}px)`;
+      const curve = (v) => { const a = Math.max(0, Math.abs(v) - 0.12) / 0.88; return Math.sign(v) * (a * a * 0.4 + a * 0.6); };
+      joy[side].x = curve(dx / R);
+      joy[side].y = curve(-dy / R);
+    };
+    base.addEventListener('pointerdown', (e) => { e.preventDefault(); id = e.pointerId; base.setPointerCapture(id); base.classList.add('is-active'); set(e); });
+    base.addEventListener('pointermove', (e) => { if (e.pointerId === id) set(e); });
+    const end = (e) => {
+      if (e.pointerId !== id) return;
+      id = null;
+      joy[side].x = joy[side].y = 0;
+      knob.style.transform = '';
+      base.classList.remove('is-active');
+    };
+    base.addEventListener('pointerup', end);
+    base.addEventListener('pointercancel', end);
+  });
+
+  const clamp1 = (x) => Math.max(-1, Math.min(1, x));
+  function readInput() {
+    return {
+      f: clamp1(((keys.w || keys.arrowup) ? 1 : 0) - ((keys.s || keys.arrowdown) ? 1 : 0) + joy.left.y),
+      r: clamp1((keys.d ? 1 : 0) - (keys.a ? 1 : 0) + joy.left.x),
+      u: clamp1(((keys[' '] || keys.r) ? 1 : 0) - ((keys.shift || keys.f) ? 1 : 0) + joy.right.y),
+      turn: clamp1(((keys.e || keys.arrowright) ? 1 : 0) - ((keys.q || keys.arrowleft) ? 1 : 0) + joy.right.x),
+    };
   }
 
-  // Look around: drag with mouse or one finger
-  let lookPointer = null;
-  canvas.addEventListener('pointerdown', (e) => {
-    if (mode !== 'dive') return;
-    lookPointer = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    canvas.setPointerCapture(e.pointerId);
-    canvas.classList.add('is-looking');
-  });
-  canvas.addEventListener('pointermove', (e) => {
-    if (mode !== 'dive' || !lookPointer || e.pointerId !== lookPointer.id) return;
-    const k = e.pointerType === 'touch' ? 0.006 : 0.0035;
-    dive.yaw -= (e.clientX - lookPointer.x) * k;
-    dive.pitch -= (e.clientY - lookPointer.y) * k;
-    dive.pitch = Math.max(-1.35, Math.min(1.35, dive.pitch));
-    lookPointer.x = e.clientX;
-    lookPointer.y = e.clientY;
-  });
-  const endLook = (e) => {
-    if (lookPointer && e.pointerId === lookPointer.id) {
-      lookPointer = null;
-      canvas.classList.remove('is-looking');
-    }
+  // Pointer: drag the vehicle across the pool, otherwise orbit; hovering stirs the water
+  const raycaster = new THREE.Raycaster();
+  const ndc = new THREE.Vector2();
+  const plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const hit = new THREE.Vector3();
+  const setRay = (e) => {
+    const r = canvas.getBoundingClientRect();
+    ndc.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    raycaster.setFromCamera(ndc, camera);
   };
-  canvas.addEventListener('pointerup', endLook);
-  canvas.addEventListener('pointercancel', endLook);
-
-  // Scroll wheel swims forward / back
-  canvas.addEventListener('wheel', (e) => {
-    if (mode !== 'dive') return;
-    e.preventDefault();
-    dive.wheel = Math.max(-2.5, Math.min(2.5, dive.wheel - e.deltaY * 0.004));
-  }, { passive: false });
-
-  // On-screen buttons (phones / tablets): hold to swim
-  document.querySelectorAll('[data-swim]').forEach((btn) => {
-    const [axis, dir] = btn.dataset.swim.split(':');
-    const on = (e) => { e.preventDefault(); dive.touch[axis] = Number(dir); btn.classList.add('is-pressed'); };
-    const off = () => { dive.touch[axis] = 0; btn.classList.remove('is-pressed'); };
-    btn.addEventListener('pointerdown', on);
-    btn.addEventListener('pointerup', off);
-    btn.addEventListener('pointercancel', off);
-    btn.addEventListener('pointerleave', off);
-  });
-
-  const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _want = new THREE.Vector3(), _away = new THREE.Vector3();
-
-  function updateDive(dt) {
-    const f = ((keys['w'] || keys['arrowup']) ? 1 : 0) - ((keys['s'] || keys['arrowdown']) ? 1 : 0) + dive.touch.f + dive.wheel;
-    const r = ((keys['d'] || keys['arrowright']) ? 1 : 0) - ((keys['a'] || keys['arrowleft']) ? 1 : 0);
-    const u = ((keys[' '] || keys['e']) ? 1 : 0) - ((keys['shift'] || keys['q']) ? 1 : 0) + dive.touch.u;
-    dive.wheel *= Math.exp(-dt * 3);   // scroll impulse fades out
-
-    // swim where you look
-    _fwd.set(-Math.sin(dive.yaw) * Math.cos(dive.pitch), Math.sin(dive.pitch), -Math.cos(dive.yaw) * Math.cos(dive.pitch));
-    _right.set(Math.cos(dive.yaw), 0, -Math.sin(dive.yaw));
-    _want.set(0, 0, 0).addScaledVector(_fwd, f).addScaledVector(_right, r);
-    _want.y += u;
-    if (_want.lengthSq() > 1) _want.normalize();
-    _want.multiplyScalar(DIVE_SPEED);
-
-    // water drag: ease towards the wanted velocity
-    dive.vel.lerp(_want, 1 - Math.exp(-dt * 3.5));
-    dive.pos.addScaledVector(dive.vel, dt);
-
-    // stay inside the pool and below the surface
-    dive.pos.x = Math.max(-BOUNDS, Math.min(BOUNDS, dive.pos.x));
-    dive.pos.z = Math.max(-BOUNDS, Math.min(BOUNDS, dive.pos.z));
-    dive.pos.y = Math.max(FLOOR, Math.min(CEILING, dive.pos.y));
-
-    // don't swim through the vehicle
-    if (botModel) {
-      _away.copy(dive.pos).sub(botModel.position);
-      const d = _away.length();
-      if (d < botAvoidRadius) {
-        _away.multiplyScalar(d > 1e-4 ? (botAvoidRadius - d) / d : 0);
-        dive.pos.add(_away);
-        dive.vel.multiplyScalar(0.5);
+  let dragId = null;
+  // capture phase: decide before OrbitControls sees the press
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!botModel) return;
+    setRay(e);
+    if (raycaster.intersectObject(bot.root, true).length) {
+      dragId = e.pointerId;
+      controls.enabled = false;
+      canvas.setPointerCapture(e.pointerId);
+      canvas.classList.add('is-looking');
+      plane.constant = -bot.pos.y;
+    }
+  }, true);
+  canvas.addEventListener('pointermove', (e) => {
+    setRay(e);
+    if (dragId === e.pointerId) {
+      if (raycaster.ray.intersectPlane(plane, hit)) bot.drag = hit.clone();
+      return;
+    }
+    if (e.pointerType === 'mouse' && e.buttons === 0) {
+      plane.constant = 0;
+      if (raycaster.ray.intersectPlane(plane, hit) && Math.abs(hit.x) < 1 && Math.abs(hit.z) < 1) {
+        waterSimulation.addDrop(hit.x, hit.z, 0.03, 0.01);
       }
     }
-
-    // ripples above you when you swim near the surface
-    if (dive.pos.y > -0.16 && dive.vel.lengthSq() > 0.002) {
-      waterSimulation.addDrop(renderer, dive.pos.x, dive.pos.z, 0.03, 0.006);
-    }
-
-    applyDiveCamera();
-  }
-
-  // Drifting particles (marine snow) to sell the sense of water and motion
-  const PARTICLES = window.matchMedia('(pointer: coarse)').matches ? 350 : 700;
-  const particleGeo = new THREE.BufferGeometry();
-  const particlePos = new Float32Array(PARTICLES * 3);
-  const particleSpeed = new Float32Array(PARTICLES);
-  for (let i = 0; i < PARTICLES; i++) {
-    particlePos[i * 3] = Math.random() * 1.9 - 0.95;
-    particlePos[i * 3 + 1] = -Math.random() * 0.98;
-    particlePos[i * 3 + 2] = Math.random() * 1.9 - 0.95;
-    particleSpeed[i] = 0.01 + Math.random() * 0.03;
-  }
-  particleGeo.setAttribute('position', new THREE.BufferAttribute(particlePos, 3));
-  const particles = new THREE.Points(particleGeo, new THREE.PointsMaterial({
-    color: 0xcff6ff,
-    size: 0.006,
-    sizeAttenuation: true,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-  }));
-
-  function updateParticles(dt, t) {
-    for (let i = 0; i < PARTICLES; i++) {
-      let y = particlePos[i * 3 + 1] + particleSpeed[i] * dt;
-      if (y > -0.02) y = -0.98;
-      particlePos[i * 3 + 1] = y;
-      particlePos[i * 3] += Math.sin(t * 0.5 + i) * 0.0004;
-    }
-    particleGeo.attributes.position.needsUpdate = true;
-  }
-
-  // Gentle ambient ripples so the surface above is always alive
-  let rippleClock = 0;
-
-  // Mode switch: inside the pool (dive) or the original outside orbit view
-  const modeBtn = document.getElementById('modeToggle');
-  function setMode(next) {
-    mode = next;
-    document.body.dataset.mode = mode;
-    if (mode === 'dive') {
-      controls.enabled = false;
-      applyDiveCamera();
-    } else {
-      controls.enabled = true;
-      camera.up.set(0, 1, 0);
-      camera.position.set(2.2, 2.5, 2.2);
-      controls.target.set(0, 0, 0);
-      camera.lookAt(0, 0.2, 0);
-    }
-    if (modeBtn) {
-      modeBtn.textContent = mode === 'dive' ? 'Outside view' : 'Dive in';
-      modeBtn.setAttribute('aria-pressed', mode === 'dive' ? 'false' : 'true');
-    }
-  }
-  // This engine now only serves the outside view; "Dive in" opens the realistic dive viewer (dive.js)
-  if (modeBtn) modeBtn.addEventListener('click', () => {
-    const q = new URLSearchParams(window.location.search);
-    q.delete('view');
-    window.location.search = q.toString();
   });
-  setMode('orbit');
+  const endDrag = (e) => {
+    if (dragId !== e.pointerId) return;
+    dragId = null;
+    bot.drag = null;
+    controls.enabled = true;
+    canvas.classList.remove('is-looking');
+  };
+  canvas.addEventListener('pointerup', endDrag);
+  canvas.addEventListener('pointercancel', endDrag);
 
-  // Resize
+  // ---------------------------------------------------------------------------
+  // Vehicle motion: thrust with inertia and water drag, frame-rate independent
+  // ---------------------------------------------------------------------------
+  const MAX_SPEED = 0.45, MAX_VERT = 0.3, MAX_YAW = 1.1;   // pool units/s, rad/s
+  const _fwd = new THREE.Vector3(), _right = new THREE.Vector3(), _want = new THREE.Vector3();
+
+  function stepBot(dt, t) {
+    if (!botModel) return;
+    const inp = readInput();
+    const c = Math.cos(bot.yaw), s = Math.sin(bot.yaw);
+    _fwd.set(-s, 0, -c);
+    _right.set(c, 0, -s);
+
+    if (bot.drag) {
+      // follow the pointer like a hand on a tether
+      _want.set(bot.drag.x - bot.pos.x, 0, bot.drag.z - bot.pos.z).multiplyScalar(4);
+      if (_want.length() > MAX_SPEED * 1.6) _want.setLength(MAX_SPEED * 1.6);
+      _want.y = 0;
+    } else {
+      _want.set(0, 0, 0).addScaledVector(_fwd, inp.f * MAX_SPEED).addScaledVector(_right, inp.r * MAX_SPEED * 0.75);
+      _want.y = inp.u * MAX_VERT;
+    }
+    // thrusters spin up, water drag slows it down
+    const k = 1 - Math.exp(-dt * (_want.lengthSq() > 1e-6 ? 2.2 : 1.4));
+    bot.vel.lerp(_want, k);
+    bot.yawRate += (-inp.turn * MAX_YAW - bot.yawRate) * (1 - Math.exp(-dt * 3));
+    bot.yaw += bot.yawRate * dt;
+    bot.pos.addScaledVector(bot.vel, dt);
+
+    // stay inside the pool (footprint turns with the vehicle)
+    const ac = Math.abs(Math.cos(bot.yaw)), as = Math.abs(Math.sin(bot.yaw));
+    const hx = ac * bot.half.x + as * bot.half.z, hz = as * bot.half.x + ac * bot.half.z;
+    const lim = (axis, lo, hi) => {
+      if (bot.pos[axis] < lo) { bot.pos[axis] = lo; bot.vel[axis] = Math.abs(bot.vel[axis]) * 0.2; }
+      if (bot.pos[axis] > hi) { bot.pos[axis] = hi; bot.vel[axis] = -Math.abs(bot.vel[axis]) * 0.2; }
+    };
+    lim('x', -1 + hx, 1 - hx);
+    lim('z', -1 + hz, 1 - hz);
+    lim('y', -1 + bot.half.y, bot.half.y * 0.45);           // can surface, half out of the water
+
+    // attitude: leans into acceleration, slight bob from slow pool currents
+    const vf = bot.vel.dot(_fwd), vr = bot.vel.dot(_right);
+    bot.tiltX += (-vf * 0.35 - bot.tiltX) * (1 - Math.exp(-dt * 3));
+    bot.tiltZ += (vr * 0.35 + bot.yawRate * vf * 0.25 - bot.tiltZ) * (1 - Math.exp(-dt * 3));
+    bot.root.position.set(bot.pos.x, bot.pos.y + Math.sin(t * 0.9) * 0.006, bot.pos.z);
+    bot.root.rotation.set(bot.tiltX + Math.sin(t * 0.7) * 0.01, bot.yaw, bot.tiltZ, 'YXZ');
+    botUniforms.botPos.value.copy(bot.root.position);
+
+    // the water reacts: wake near the surface, a splash when breaking through it
+    const top = bot.pos.y + bot.half.y;
+    const speed = Math.hypot(bot.vel.x, bot.vel.z) + Math.abs(bot.vel.y);
+    const breaching = top > -0.01;
+    if (breaching !== bot.wasBreaching && Math.abs(bot.vel.y) > 0.04) {
+      const strength = Math.min(0.06, Math.abs(bot.vel.y) * 0.2);
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        waterSimulation.addDrop(bot.pos.x + Math.cos(a) * hx, bot.pos.z + Math.sin(a) * hz, 0.05, breaching ? strength : -strength);
+      }
+    }
+    bot.wasBreaching = breaching;
+    if (top > -0.12 && speed > 0.03) {
+      const depthFactor = 1 - Math.min(1, Math.max(0, -top / 0.12));
+      waterSimulation.addDrop(bot.pos.x - _fwd.x * hz * Math.sign(vf || 1), bot.pos.z - _fwd.z * hz * Math.sign(vf || 1), 0.04, 0.012 * depthFactor * Math.min(1, speed / MAX_SPEED));
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Resize and loop
+  // ---------------------------------------------------------------------------
   window.addEventListener('resize', () => {
     width = window.innerWidth;
     height = window.innerHeight;
     renderer.setSize(width, height);
+    botRT.setSize(Math.floor(width * PR), Math.floor(height * PR));
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
-    controls.handleResize();
   });
 
-  // Main rendering loop
   let lastTime = performance.now();
+  let rippleClock = 0;
+  const transparent = new THREE.Color(0, 0, 0);
+
   function animate() {
     const now = performance.now();
     const dt = Math.min((now - lastTime) / 1000, 0.05);
     lastTime = now;
     const t = now / 1000;
 
-    if (mode === 'dive') updateDive(dt);
-    updateBotMovement();  // orbit mode: WASD steers the vehicle
-    if (mode === 'dive') updateParticles(dt, t);
+    stepBot(dt, t);
+    controls.update();
 
     rippleClock += dt;
-    if (rippleClock > 0.25) {
+    if (rippleClock > 0.3) {
       rippleClock = 0;
-      waterSimulation.addDrop(renderer, Math.random() * 2 - 1, Math.random() * 2 - 1, 0.02, (Math.random() < 0.5 ? 1 : -1) * 0.006);
+      waterSimulation.addDrop(Math.random() * 2 - 1, Math.random() * 2 - 1, 0.02, (Math.random() < 0.5 ? 1 : -1) * 0.005);
     }
-
-    // the vehicle hovers in the water
-    if (botModel && mode === 'dive') {
-      botModel.position.set(botBase.x, botBase.y + Math.sin(t * 0.8) * 0.012, botBase.z);
-    }
-
-    const underwaterView = camera.position.y < 0;
-    const fog = underwaterView ? FOG_DENSITY : 0;
-
-    waterSimulation.stepSimulation(renderer);
-    waterSimulation.updateNormals(renderer);
-
+    waterSimulation.stepSimulation();
+    waterSimulation.updateNormals();
     const waterTexture = waterSimulation.texture.texture;
-
-    caustics.update(renderer, waterTexture);
-
+    caustics.update(waterTexture);
     const causticsTexture = caustics.texture.texture;
+    botShared.causticTex.value = causticsTexture;
 
-    // debug.draw(renderer, causticsTexture);
-
-    renderer.setRenderTarget(null);
-    renderer.setClearColor(underwaterView ? fogColor : bgcolor, 1);
-    renderer.clear();
-
-    // Render pool first
-    pool.draw(renderer, waterTexture, causticsTexture, fog);
-
-    // Disable depth write for water so bot shows through from above
-    renderer.getContext().depthMask(false);
-    water.draw(renderer, waterTexture, causticsTexture, fog);
-    renderer.getContext().depthMask(true);
-
-    // Render bot model last with caustics
-    particles.visible = mode === 'dive';
-    if (botScene) {
-      botShaderMaterials.forEach((m) => {
-        m.uniforms.causticTex.value = causticsTexture;
-        m.uniforms.fogDensity.value = fog;
-      });
+    // 1. the vehicle alone, for the water's refraction
+    if (botModel) {
+      botShared.uPass.value = 1;
+      renderer.setRenderTarget(botRT);
+      renderer.setClearColor(transparent, 0);
+      renderer.clear();
       renderer.render(botScene, camera);
     }
 
-    if (mode === 'orbit') controls.update();
+    // 2. the frame: sky and deck, pool, vehicle (for parts above water or seen
+    //    through a wall), then the water surface on top with depth testing
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(HORIZON, 1);
+    renderer.clear();
+    renderer.render(world, camera);
+    pool.draw(waterTexture, causticsTexture);
+    if (botModel) {
+      botShared.uPass.value = 0;
+      renderer.render(botScene, camera);
+    }
+    water.draw(waterTexture, causticsTexture);
 
     window.requestAnimationFrame(animate);
   }
 
-  function onMouseMove(event) {
-    if (mode !== 'orbit') return;
-    const rect = canvas.getBoundingClientRect();
-
-    mouse.x = (event.clientX - rect.left) * 2 / width - 1;
-    mouse.y = - (event.clientY - rect.top) * 2 / height + 1;
-
-    raycaster.setFromCamera(mouse, camera);
-
-    const intersects = raycaster.intersectObject(targetmesh);
-
-    for (let intersect of intersects) {
-      waterSimulation.addDrop(renderer, intersect.point.x, intersect.point.z, 0.03, 0.04);
+  Promise.all([waterSimulation.loaded, caustics.loaded, water.loaded, pool.loaded]).then(() => {
+    for (let i = 0; i < 20; i++) {
+      waterSimulation.addDrop(Math.random() * 2 - 1, Math.random() * 2 - 1, 0.03, (i & 1) ? 0.02 : -0.02);
     }
-  }
-
-  const loaded = [waterSimulation.loaded, caustics.loaded, water.loaded, pool.loaded, debug.loaded];
-
-  Promise.all(loaded).then(() => {
-    canvas.addEventListener('mousemove', { handleEvent: onMouseMove });
-
-    for (var i = 0; i < 20; i++) {
-      waterSimulation.addDrop(
-        renderer,
-        Math.random() * 2 - 1, Math.random() * 2 - 1,
-        0.03, (i & 1) ? 0.02 : -0.02
-      );
-    }
-
     animate();
   });
 
-
-  // Create a scene for the bot model with proper lighting
-  const botScene = new THREE.Scene();
-  botScene.add(particles);
-  const botShaderMaterials = [];
-  const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
-  botScene.add(ambientLight);
-  const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-  directionalLight.position.set(light[0] * 5, light[1] * 5, light[2] * 5);
-  botScene.add(directionalLight);
-
-  // Load and render the bot model (nebula or moses based on URL param)
-  const gltfLoader = new THREE.GLTFLoader();
-  const dracoLoader = new THREE.DRACOLoader();
-  dracoLoader.setDecoderPath('https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/libs/draco/gltf/');
-  gltfLoader.setDRACOLoader(dracoLoader);
-  let botModel = null;
-
-  gltfLoader.load(modelFile, (gltf) => {
-    console.log('✓ ' + modelName + ' model loaded from ' + modelFile);
-    botModel = gltf.scene;
-
-    // Remove any embedded camera nodes from GLTF so they don't break bounds or scene camera
-    const camerasToRemove = [];
-    botModel.traverse((child) => {
-      if (child.isCamera) {
-        camerasToRemove.push(child);
-      }
+  // "Dive in" opens the realistic dive viewer for the same vehicle
+  const modeBtn = document.getElementById('modeToggle');
+  if (modeBtn) {
+    modeBtn.textContent = 'Dive in';
+    modeBtn.addEventListener('click', () => {
+      const q = new URLSearchParams(window.location.search);
+      q.delete('view');
+      window.location.search = q.toString();
     });
-    camerasToRemove.forEach((cam) => {
-      if (cam.parent) cam.parent.remove(cam);
-    });
-
-    botModel.traverse((child) => {
-      if (child.isMesh) {
-        // Ensure geometry has uv attribute so custom shader compiles cleanly
-        if (child.geometry && !child.geometry.attributes.uv) {
-          const count = child.geometry.attributes.position ? child.geometry.attributes.position.count : 0;
-          child.geometry.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
-        }
-
-        // Store original material properties
-        const originalMaterial = child.material;
-
-        // Check which textures are available
-        const hasMap = !!(originalMaterial && originalMaterial.map);
-        const hasNormalMap = !!(originalMaterial && originalMaterial.normalMap);
-        const hasRoughnessMap = !!(originalMaterial && originalMaterial.roughnessMap);
-        const hasMetalnessMap = !!(originalMaterial && originalMaterial.metalnessMap);
-
-        // Create custom shader material that receives caustics AND preserves textures
-        child.material = new THREE.ShaderMaterial({
-          uniforms: {
-            causticTex: { value: null },
-            light: { value: new THREE.Vector3(light[0], light[1], light[2]) },
-            // Use original textures if available
-            map: { value: (originalMaterial && originalMaterial.map) || null },
-            normalMap: { value: (originalMaterial && originalMaterial.normalMap) || null },
-            roughnessMap: { value: (originalMaterial && originalMaterial.roughnessMap) || null },
-            metalnessMap: { value: (originalMaterial && originalMaterial.metalnessMap) || null },
-            // Boolean flags for texture availability
-            hasMap: { value: hasMap },
-            hasNormalMap: { value: hasNormalMap },
-            hasRoughnessMap: { value: hasRoughnessMap },
-            hasMetalnessMap: { value: hasMetalnessMap },
-            fogDensity: { value: 0 },
-            fogColor: { value: fogColor },
-            // Fallback color values
-            baseColor: { value: (originalMaterial && originalMaterial.color) ? originalMaterial.color : new THREE.Color(0.8, 0.8, 0.8) },
-            metalness: { value: (originalMaterial && originalMaterial.metalness !== undefined) ? originalMaterial.metalness : 0.7 },
-            roughness: { value: (originalMaterial && originalMaterial.roughness !== undefined) ? originalMaterial.roughness : 0.3 },
-          },
-          vertexShader: `
-            varying vec3 vNormal;
-            varying vec3 vPosition;
-            varying vec3 vWorldPosition;
-            varying vec2 vUv;
-            
-            void main() {
-              vNormal = normalize(normalMatrix * normal);
-              vPosition = position;
-              vUv = uv;
-              vec4 worldPosition = modelMatrix * vec4(position, 1.0);
-              vWorldPosition = worldPosition.xyz;
-              gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-            }
-          `,
-          fragmentShader: `
-            uniform sampler2D causticTex;
-            uniform sampler2D map;
-            uniform sampler2D normalMap;
-            uniform sampler2D roughnessMap;
-            uniform sampler2D metalnessMap;
-            uniform bool hasMap;
-            uniform bool hasNormalMap;
-            uniform bool hasRoughnessMap;
-            uniform bool hasMetalnessMap;
-            uniform vec3 light;
-            uniform vec3 baseColor;
-            uniform float metalness;
-            uniform float roughness;
-            uniform float fogDensity;
-            uniform vec3 fogColor;
-            
-            varying vec3 vNormal;
-            varying vec3 vPosition;
-            varying vec3 vWorldPosition;
-            varying vec2 vUv;
-            
-            void main() {
-              // Get base color from texture or fallback
-              vec3 albedo = baseColor;
-              if (hasMap) {
-                albedo = texture2D(map, vUv).rgb;
-              }
-              
-              // Get material properties from maps or fallbacks
-              float metallic = metalness;
-              if (hasMetalnessMap) {
-                metallic = texture2D(metalnessMap, vUv).r;
-              }
-              
-              float rough = roughness;
-              if (hasRoughnessMap) {
-                rough = texture2D(roughnessMap, vUv).r;
-              }
-              
-              // Basic lighting
-              vec3 normal = normalize(vNormal);
-              if (hasNormalMap) {
-                vec3 normalTex = texture2D(normalMap, vUv).rgb * 2.0 - 1.0;
-                normal = normalize(vNormal + normalTex * 0.3);
-              }
-              
-              vec3 lightDir = normalize(light);
-              float diffuse = max(dot(normal, lightDir), 0.0);
-              
-              // Apply lighting to albedo
-              vec3 color = albedo;
-              color = mix(color * 0.5, color * 1.5, diffuse);
-              
-              // Add some metallic sheen
-              vec3 viewDir = normalize(cameraPosition - vWorldPosition);
-              vec3 reflectDir = reflect(-lightDir, normal);
-              float spec = pow(max(dot(viewDir, reflectDir), 0.0), mix(8.0, 64.0, 1.0 - rough));
-              color += vec3(spec) * metallic * 0.5;
-
-              // Underwater: caustic light dancing on the vehicle, then haze with distance
-              if (fogDensity > 0.0 && vWorldPosition.y < 0.0) {
-                vec3 refracted = -refract(-lightDir, vec3(0.0, 1.0, 0.0), 1.0 / 1.333);
-                vec2 cuv = 0.75 * (vWorldPosition.xz - vWorldPosition.y * refracted.xz / refracted.y) * 0.5 + 0.5;
-                vec4 caustic = texture2D(causticTex, cuv);
-                float up = max(0.0, dot(normal, refracted));
-                color *= vec3(0.55, 0.9, 1.0);
-                color += albedo * up * caustic.r * caustic.g * 1.6;
-                float d = length(cameraPosition - vWorldPosition);
-                color = mix(color, fogColor, 1.0 - exp(-d * fogDensity));
-              }
-
-              gl_FragColor = vec4(color, 1.0);
-            }
-          `,
-        });
-
-        child.material.needsUpdate = true;
-        botShaderMaterials.push(child.material);
-      }
-    });
-
-    // Fix orientation if the GLB is exported upside-down
-    if (modelName === 'moses') {
-      botModel.rotation.x = Math.PI;  // flip 180° around X-axis for Moses
-    }
-
-    // Scale and center the model precisely inside the pool
-    const box = new THREE.Box3().setFromObject(botModel);
-    const size = box.getSize(new THREE.Vector3());
-    const maxDim = Math.max(size.x, size.y, size.z);
-    const scale = 0.75 / Math.max(maxDim, 0.001);
-
-    botModel.scale.set(scale, scale, scale);
-    box.setFromObject(botModel);
-    const center = box.getCenter(new THREE.Vector3());
-
-    // Center geometry at origin and position in water
-    botModel.position.x -= center.x;
-    botModel.position.y -= center.y + 0.5;
-    botModel.position.z -= center.z;
-    botCenter.copy(botModel.position);
-    botBase.copy(botModel.position);
-    botAvoidRadius = Math.max(0.3, (maxDim * scale) * 0.62);
-
-    botScene.add(botModel);
-    loadUI.done();
-
-    console.log('✓ ' + modelName + ' positioned cleanly in 3D pool');
-  }, (progress) => {
-    loadUI.progress(progress.loaded, progress.total);
-  }, (error) => {
-    console.error('Error loading ' + modelName + ':', error);
-    loadUI.fail();
-  });
-
-  // Make nebula draggable with mouse
-  let isDragging = false;
-  let previousMousePosition = { x: 0, y: 0 };
-
-  canvas.addEventListener('mousedown', (event) => {
-    if (!botModel || mode !== 'orbit') return;
-    const rect = canvas.getBoundingClientRect();
-    mouse.x = (event.clientX - rect.left) * 2 / width - 1;
-    mouse.y = - (event.clientY - rect.top) * 2 / height + 1;
-    raycaster.setFromCamera(mouse, camera);
-    const intersects = raycaster.intersectObject(botModel, true);
-    if (intersects.length > 0) {
-      isDragging = true;
-      controls.enabled = false;
-      previousMousePosition = { x: event.clientX, y: event.clientY };
-      canvas.style.cursor = 'grabbing';
-    }
-  });
-
-  canvas.addEventListener('mousemove', (event) => {
-    if (isDragging && botModel) {
-      const deltaX = event.clientX - previousMousePosition.x;
-      const deltaY = event.clientY - previousMousePosition.y;
-      const moveFactor = 0.003;
-      botCenter.z -= deltaY * moveFactor;
-      const botRadius = 0.35;
-      botCenter.z = Math.max(-1.0 + botRadius, Math.min(1.0 - botRadius, botCenter.z));
-      botModel.position.copy(botCenter);
-      waterSimulation.addDrop(renderer, botCenter.x, botCenter.z, 0.03, 0.02);
-      previousMousePosition = { x: event.clientX, y: event.clientY };
-    }
-  });
-
-  canvas.addEventListener('mouseup', () => {
-    if (isDragging) {
-      isDragging = false;
-      controls.enabled = true;
-      canvas.style.cursor = 'default';
-    }
-
-  });
-
+  }
 });

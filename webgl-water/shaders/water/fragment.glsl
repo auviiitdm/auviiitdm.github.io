@@ -5,8 +5,10 @@ precision highp int;
 
 uniform float underwater;
 uniform samplerCube sky;
-uniform float fogDensity;
-uniform vec3 fogColor;
+uniform sampler2D botTex;     /* the vehicle rendered alone, same camera */
+uniform float hasBot;
+uniform mat4 projectionMatrix;
+uniform mat4 modelViewMatrix;
 
 varying vec3 eye;
 varying vec3 pos;
@@ -58,11 +60,6 @@ void main() {
     vec3 refractedColor = getSurfaceRayColor(pos, refractedRay, vec3(1.0)) * vec3(0.8, 1.0, 1.1);
 
     gl_FragColor = vec4(mix(reflectedColor, refractedColor, (1.0 - fresnel) * length(refractedRay)), 1.0);
-
-    if (fogDensity > 0.0) {
-      float d = length(pos - eye);
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - exp(-d * fogDensity * 0.8));
-    }
   } else {
     vec3 reflectedRay = reflect(incomingRay, normal);
     vec3 refractedRay = refract(incomingRay, normal, IOR_AIR / IOR_WATER);
@@ -70,6 +67,20 @@ void main() {
 
     vec3 reflectedColor = getSurfaceRayColor(pos, reflectedRay, abovewaterColor);
     vec3 refractedColor = getSurfaceRayColor(pos, refractedRay, abovewaterColor);
+
+    /* the vehicle under the surface: follow the refracted ray down to its depth,
+       look it up on screen, and tint it like everything else under the water */
+    if (hasBot > 0.5 && refractedRay.y < 0.0) {
+      float L = max(0.0, (pos.y - botPos.y) / max(-refractedRay.y, 0.05));
+      vec3 p = pos + refractedRay * L;
+      vec4 clip = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      vec2 suv = clip.xy / clip.w * 0.5 + 0.5;
+      vec4 b = texture2D(botTex, suv);
+      vec2 tw = intersectCube(pos, refractedRay, vec3(-1.0, -poolHeight, -1.0), vec3(1.0, 2.0, 1.0));
+      if (L < tw.y && suv.x > 0.0 && suv.x < 1.0 && suv.y > 0.0 && suv.y < 1.0) {
+        refractedColor = mix(refractedColor, b.rgb * abovewaterColor * 0.85, b.a);
+      }
+    }
 
     gl_FragColor = vec4(mix(refractedColor, reflectedColor, fresnel), 1.0);
   }

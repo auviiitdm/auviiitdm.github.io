@@ -10,6 +10,8 @@ uniform vec3 light;
 uniform sampler2D tiles;
 uniform sampler2D causticTex;
 uniform sampler2D water;
+uniform vec3 botPos;      /* vehicle centre, for its soft shadow */
+uniform float botRadius;  /* 0 when no vehicle is loaded */
 
 
 vec2 intersectCube(vec3 origin, vec3 ray, vec3 cubeMin, vec3 cubeMax) {
@@ -20,6 +22,19 @@ vec2 intersectCube(vec3 origin, vec3 ray, vec3 cubeMin, vec3 cubeMax) {
   float tNear = max(max(t1.x, t1.y), t1.z);
   float tFar = min(min(t2.x, t2.y), t2.z);
   return vec2(tNear, tFar);
+}
+
+
+/* soft shadow of the vehicle along the refracted sunlight (1 = lit) */
+float botShadow(vec3 point, vec3 lightDir) {
+  if (botRadius <= 0.0) return 1.0;
+  vec3 toBot = botPos - point;
+  float along = dot(toBot, lightDir);
+  if (along <= 0.0) return 1.0;
+  float dist = length(toBot - lightDir * along);
+  /* penumbra widens with distance from the vehicle */
+  float soft = botRadius * (0.35 + along * 0.6);
+  return mix(0.35, 1.0, smoothstep(botRadius * 0.55, botRadius * 0.55 + soft, dist));
 }
 
 
@@ -47,7 +62,9 @@ vec3 getWallColor(vec3 point) {
   vec4 info = texture2D(water, point.xz * 0.5 + 0.5);
   if (point.y < info.r) {
     vec4 caustic = texture2D(causticTex, 0.75 * (point.xz - point.y * refractedLight.xz / refractedLight.y) * 0.5 + 0.5);
-    scale += diffuse * caustic.r * 2.0 * caustic.g;
+    float shadow = botShadow(point, refractedLight);
+    scale += diffuse * caustic.r * 2.0 * caustic.g * shadow;
+    scale *= mix(0.8, 1.0, shadow);
   } else {
     /* shadow for the rim of the pool */
     vec2 t = intersectCube(point, refractedLight, vec3(-1.0, -poolHeight, -1.0), vec3(1.0, 2.0, 1.0));
