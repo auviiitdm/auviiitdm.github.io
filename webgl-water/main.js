@@ -662,8 +662,13 @@ loadFile('shaders/utils.glsl').then((utils) => {
       modeBtn.setAttribute('aria-pressed', mode === 'dive' ? 'false' : 'true');
     }
   }
-  if (modeBtn) modeBtn.addEventListener('click', () => setMode(mode === 'dive' ? 'orbit' : 'dive'));
-  setMode(new URLSearchParams(window.location.search).get('view') === 'outside' ? 'orbit' : 'dive');
+  // This engine now only serves the outside view; "Dive in" opens the realistic dive viewer (dive.js)
+  if (modeBtn) modeBtn.addEventListener('click', () => {
+    const q = new URLSearchParams(window.location.search);
+    q.delete('view');
+    window.location.search = q.toString();
+  });
+  setMode('orbit');
 
   // Resize
   window.addEventListener('resize', () => {

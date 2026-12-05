@@ -47,20 +47,6 @@
             cursor: grabbing;
         }
 
-        /* Soft dark edges while diving: feels like looking through a mask */
-        .vignette {
-            position: fixed;
-            inset: 0;
-            pointer-events: none;
-            background: radial-gradient(ellipse at center, transparent 55%, rgba(0, 18, 34, 0.55) 100%);
-            opacity: 0;
-            transition: opacity 0.6s ease;
-        }
-
-        body[data-mode="dive"] .vignette {
-            opacity: 1;
-        }
-
         /* Glass chips */
         .chip {
             display: inline-flex;
@@ -295,6 +281,11 @@
             transition: width 0.3s ease;
         }
 
+        .loader.is-error .loader-bar {
+            background: #ff6b6b;
+            box-shadow: none;
+        }
+
         .loader .chip {
             margin-top: 8px;
         }
@@ -318,7 +309,6 @@
 
 <body data-mode="dive">
     <canvas id="canvas" aria-label="Interactive underwater 3D view of the vehicle"></canvas>
-    <div class="vignette" aria-hidden="true"></div>
 
     <header class="hud-top">
         <div class="hud-title">
@@ -340,7 +330,7 @@
     <div class="hint hint-dive" role="note">
         <span class="desk">Drag to look</span>
         <span class="desk"><kbd>W</kbd><kbd>S</kbd> or scroll to swim</span>
-        <span class="desk"><kbd>A</kbd><kbd>D</kbd> drift</span>
+        <span class="desk"><kbd>A</kbd><kbd>D</kbd> sideways</span>
         <span class="desk"><kbd>Space</kbd><kbd>Shift</kbd> up / down</span>
         <span class="touch">Drag to look around. Hold the buttons to swim.</span>
     </div>
@@ -368,9 +358,6 @@
         <a class="chip" href="../vehicles.html">Back to vehicles</a>
     </div>
 
-    <script src="https://cdn.jsdelivr.net/npm/three@v0.113.0"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/controls/TrackballControls.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/three@v0.113.0/examples/js/loaders/GLTFLoader.js"></script>
     <script>
         // Back link returns to the same vehicle; fullscreen toggle; hide hints after a while
         (function () {
@@ -393,7 +380,38 @@
             setTimeout(() => document.querySelectorAll('.hint').forEach(h => h.style.opacity = '0.55'), 12000);
         })();
     </script>
-    <script src="main.js?v=40"></script>
+    <script type="importmap">
+        {
+            "imports": {
+                "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+                "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+            }
+        }
+    </script>
+    <script>
+        // ?view=outside: the classic orbit viewer (three r113 + main.js). Otherwise: the realistic dive (dive.js).
+        (function () {
+            const outside = new URLSearchParams(location.search).get('view') === 'outside';
+            document.body.dataset.mode = outside ? 'orbit' : 'dive';
+            document.getElementById('modeToggle').textContent = outside ? 'Dive in' : 'Outside view';
+            const add = (src, module) => new Promise((ok, fail) => {
+                const s = document.createElement('script');
+                if (module) s.type = 'module';
+                s.src = src;
+                s.onload = ok;
+                s.onerror = fail;
+                document.body.appendChild(s);
+            });
+            if (outside) {
+                const v = 'https://cdn.jsdelivr.net/npm/three@v0.113.0';
+                add(v)
+                    .then(() => Promise.all([add(v + '/examples/js/controls/TrackballControls.js'), add(v + '/examples/js/loaders/GLTFLoader.js')]))
+                    .then(() => add('main.js?v=41'));
+            } else {
+                add('dive.js?v=1', true);
+            }
+        })();
+    </script>
 </body>
 
 </html>
